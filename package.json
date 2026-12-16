@@ -1,12 +1,14 @@
 {
   "name": "my-ai-company",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
-  "main": "src/server.js",
+  "main": "electron/main.js",
   "type": "commonjs",
   "scripts": {
-    "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "concurrently -k -n ui,app \"vite --config renderer/vite.config.js\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build:ui": "vite build --config renderer/vite.config.js",
+    "start": "npm run build:ui && electron .",
+    "server": "node src/server.js"
   },
   "engines": {
     "node": ">=20"
@@ -16,5 +18,15 @@
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
     "openai": "^5.0.0"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.0",
+    "concurrently": "^9.0.0",
+    "cross-env": "^7.0.3",
+    "electron": "^33.0.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "vite": "^5.4.0",
+    "wait-on": "^8.0.0"
   }
 }

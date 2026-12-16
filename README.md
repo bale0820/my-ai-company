@@ -15,27 +15,38 @@ AI 직원(Claude, GPT)들이 일하는 **나만의 가상 회사** 프로그램.
 | 6 | 인건비(토큰) 대시보드 | ⬜ |
 | 7 | 공부 선생님 부서 | ⬜ |
 
-## 실행 방법 (WSL2)
+## 실행 방법 (데스크톱 프로그램)
+
+Windows PowerShell에서 실행하는 것을 추천 (Windows에 Node.js 20 이상 설치 필요).
 
 ```bash
 git clone https://github.com/bale0820/my-ai-company.git
 cd my-ai-company
 npm install
-cp .env.example .env   # API 키 넣기 (비워두면 mock 모드)
-npm run dev
+copy .env.example .env   # API 키 넣기 (비워두면 mock 모드)
+npm run dev              # 개발 모드: 프로그램 창이 뜨고, 코드 고치면 바로 반영
 ```
 
-브라우저에서 `http://localhost:3000` 접속.
+| 명령 | 설명 |
+|---|---|
+| `npm run dev` | 개발 모드로 프로그램 실행 |
+| `npm start` | 화면을 빌드한 뒤 실행 |
+| `npm run server` | (예전 방식) 웹 서버로 실행 → `http://localhost:3000` |
+
+프로젝트는 `문서/MyAICompany/projects` 폴더에 만들어진다.
 
 ## 구조
 
 ```
+electron/
+├── main.js        # 프로그램 창, 파일·AI 같은 PC 권한 작업 (IPC)
+└── preload.js     # 화면에 허락한 기능만 window.company 로 공개
+renderer/          # 화면 (React + Vite)
+└── src/App.jsx    # 프로젝트 | 사무실 | 채팅 3단 화면
 src/
-├── server.js      # Express 서버, API 라우트
 ├── agents.js      # 직원 명단 (역할, 모델, 성격)
-└── llm/index.js   # LLM 어댑터 (claude / openai / mock)
-public/
-└── index.html     # CEO 집무실 화면 (폰 대응)
+├── llm/index.js   # LLM 어댑터 (claude / openai / mock)
+└── server.js      # 웹 서버 버전 (폰 접속용으로 나중에 활용)
 ```
 
 ## API
