@@ -1,0 +1,37 @@
+# Windows 설치 파일(.exe)을 GitHub 서버에서 자동으로 만든다.
+# - v로 시작하는 태그(예: v0.2.0)를 올리면 → Releases에 설치 파일이 올라간다
+# - Actions 탭에서 수동 실행도 가능 → Artifacts에서 다운로드
+name: Build Windows installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyAICompany-windows
+          path: release/*.exe
+
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release/*.exe

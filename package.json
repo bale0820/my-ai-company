@@ -8,7 +8,31 @@
     "dev": "concurrently -k -n ui,app \"vite --config renderer/vite.config.js\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build:ui": "vite build --config renderer/vite.config.js",
     "start": "npm run build:ui && electron .",
-    "server": "node src/server.js"
+    "server": "node src/server.js",
+    "dist": "npm run build:ui && electron-builder --win --publish never"
+  },
+  "author": "bale0820",
+  "build": {
+    "appId": "com.bale0820.myaicompany",
+    "productName": "My AI Company",
+    "directories": { "output": "release" },
+    "files": [
+      "electron/**",
+      "src/**",
+      "renderer/dist/**",
+      "package.json"
+    ],
+    "win": {
+      "target": ["nsis"],
+      "artifactName": "MyAICompany-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "My AI Company"
+    }
   },
   "engines": {
     "node": ">=20"
@@ -24,6 +48,7 @@
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
     "electron": "^33.0.0",
+    "electron-builder": "^25.1.8",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^5.4.0",
