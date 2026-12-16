@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>my-ai-company</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: #f4f5f7; color: #1d1d1f; }
+  header { padding: 14px 16px; background: #1d1d1f; color: #fff; }
+  header h1 { margin: 0; font-size: 17px; }
+  header p { margin: 2px 0 0; font-size: 12px; opacity: .7; }
+  #agents { display: flex; gap: 8px; padding: 10px 16px; overflow-x: auto; }
+  .agent { padding: 8px 12px; border-radius: 999px; background: #fff; border: 1px solid #ddd; white-space: nowrap; font-size: 14px; }
+  .agent.active { background: #1d1d1f; color: #fff; }
+  #chat { padding: 8px 16px 90px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 85%; padding: 10px 12px; border-radius: 14px; white-space: pre-wrap; line-height: 1.45; font-size: 15px; }
+  .user { align-self: flex-end; background: #0a84ff; color: #fff; }
+  .assistant { align-self: flex-start; background: #fff; border: 1px solid #e3e3e3; }
+  .meta { font-size: 11px; opacity: .6; margin-top: 4px; }
+  form { position: fixed; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid #ddd; }
+  input { flex: 1; padding: 12px; border-radius: 10px; border: 1px solid #ccc; font-size: 16px; }
+  button { padding: 0 16px; border: 0; border-radius: 10px; background: #1d1d1f; color: #fff; font-size: 15px; }
+  button:disabled { opacity: .4; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 my-ai-company</h1>
+  <p>CEO 집무실 · 직원에게 지시하기</p>
+</header>
+<div id="agents"></div>
+<div id="chat"></div>
+<form id="form">
+  <input id="input" placeholder="지시 내용을 입력하세요" autocomplete="off">
+  <button id="send">지시</button>
+</form>
+<script>
+let current = null;
+const $ = (id) => document.getElementById(id);
+
+function addMsg(role, text, meta) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + role;
+  div.textContent = text;
+  if (meta) {
+    const m = document.createElement('div');
+    m.className = 'meta';
+    m.textContent = meta;
+    div.appendChild(m);
+  }
+  $('chat').appendChild(div);
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+async function selectAgent(a) {
+  current = a;
+  document.querySelectorAll('.agent').forEach((el) => el.classList.toggle('active', el.dataset.id === a.id));
+  $('chat').innerHTML = '';
+  const log = await (await fetch(`/api/agents/${a.id}/history`)).json();
+  log.forEach((m) => addMsg(m.role, m.content));
+}
+
+async function loadAgents() {
+  const list = await (await fetch('/api/agents')).json();
+  list.forEach((a) => {
+    const el = document.createElement('div');
+    el.className = 'agent';
+    el.dataset.id = a.id;
+    el.textContent = `${a.name} · ${a.role}`;
+    el.onclick = () => selectAgent(a);
+    $('agents').appendChild(el);
+  });
+  if (list[0]) selectAgent(list[0]);
+}
+
+$('form').onsubmit = async (e) => {
+  e.preventDefault();
+  const text = $('input').value.trim();
+  if (!text || !current) return;
+  $('input').value = '';
+  $('send').disabled = true;
+  addMsg('user', text);
+  try {
+    const res = await fetch(`/api/agents/${current.id}/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || data.error);
+    addMsg('assistant', data.reply, `${data.provider} · 입력 ${data.usage.input} / 출력 ${data.usage.output} 토큰`);
+  } catch (err) {
+    addMsg('assistant', '⚠️ ' + err.message);
+  } finally {
+    $('send').disabled = false;
+  }
+};
+
+loadAgents();
+</script>
+</body>
+</html>

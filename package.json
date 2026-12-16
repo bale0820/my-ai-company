@@ -1,0 +1,20 @@
+{
+  "name": "my-ai-company",
+  "version": "0.1.0",
+  "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.60.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.0",
+    "openai": "^5.0.0"
+  }
+}
