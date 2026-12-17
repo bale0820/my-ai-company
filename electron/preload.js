@@ -1,12 +1,27 @@
 // preload: 메인 프로세스 기능 중 "허락한 것만" 화면에 window.company 로 열어준다.
 const { contextBridge, ipcRenderer } = require('electron');
 
+// 메인 → 화면 이벤트 구독 (해제 함수를 돌려준다)
+function on(channel, cb) {
+  const handler = (e, data) => cb(data);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+}
+
 contextBridge.exposeInMainWorld('company', {
   info: () => ipcRenderer.invoke('company:info'),
   agents: {
     list: () => ipcRenderer.invoke('agents:list'),
-    history: (agentId) => ipcRenderer.invoke('agents:history', agentId),
+    history: (agentId, projectName) => ipcRenderer.invoke('agents:history', { agentId, projectName }),
     chat: (agentId, message) => ipcRenderer.invoke('agents:chat', { agentId, message }),
+    work: (agentId, projectName, message) => ipcRenderer.invoke('agents:work', { agentId, projectName, message }),
+    stop: (agentId, projectName) => ipcRenderer.invoke('agents:stop', { agentId, projectName }),
+    onEvent: (cb) => on('agents:event', cb),
+  },
+  approvals: {
+    list: () => ipcRenderer.invoke('approval:list'),
+    respond: (id, approved, reason) => ipcRenderer.invoke('approval:respond', { id, approved, reason }),
+    onRequest: (cb) => on('approval:request', cb),
   },
   projects: {
     list: () => ipcRenderer.invoke('projects:list'),

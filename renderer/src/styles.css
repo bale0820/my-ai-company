@@ -108,3 +108,29 @@ button, input { font: inherit; }
   position: sticky; bottom: 0; margin-top: 12px; background: #3b82f6; color: #fff;
   padding: 8px 12px; border-radius: 8px; font-size: 13px;
 }
+
+/* ── 프로젝트 선택 / 결재 ─────────────────── */
+.projects li { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.projects li.selected { background: #172036; color: #fff; }
+.projects li .dot { width: 7px; height: 7px; border-radius: 50%; background: #f87171; margin-left: auto; }
+.inbox { margin-left: auto; background: #7f1d1d; color: #fecaca; font-size: 12px; padding: 4px 10px; border-radius: 999px; }
+.inbox + .settings-btn { margin-left: 8px; }
+.desk .status.waiting { color: #f87171; }
+.chat h2 { display: flex; align-items: center; gap: 8px; }
+.chat h2 .where { font-size: 11px; font-weight: 400; color: #8b8f98; background: #22262d; padding: 2px 8px; border-radius: 999px; }
+.tip { color: #6b6f78; font-size: 12px; line-height: 1.6; }
+.msg.activity { align-self: flex-start; background: transparent; color: #8b8f98; font-size: 12px; padding: 2px 4px; }
+.msg.note { align-self: flex-start; background: #1a1d22; color: #b9bdc6; font-size: 13px; border-left: 2px solid #3b82f6; }
+
+.approval { border: 1px solid #b45309; background: #1f1a12; border-radius: 10px; padding: 10px; }
+.approval-head { display: flex; justify-content: space-between; font-size: 12px; color: #fbbf24; }
+.approval-title { font-weight: 600; margin: 6px 0; }
+.approval-detail {
+  margin: 0 0 8px; max-height: 220px; overflow: auto; background: #0f1114; border-radius: 6px;
+  padding: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all;
+}
+.approval .row-btns { display: flex; gap: 6px; }
+.approval button { border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; color: #fff; }
+.approval .approve { background: #16a34a; }
+.approval .reject { background: #b91c1c; }
+.row .stop { background: #b91c1c; }

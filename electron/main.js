@@ -6,6 +6,8 @@ const fs = require('fs');
 const { agents, findAgent, publicInfo } = require('../src/agents');
 const { askLLM, resolveProvider } = require('../src/llm');
 const settings = require('./settings');
+const { runInProject } = require('./work');
+const { randomUUID } = require('crypto');
 
 // 회사 데이터가 저장될 폴더: 내 문서/MyAICompany/projects
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
@@ -66,22 +68,122 @@ ipcMain.handle('claude:status', () => settings.claudeAuthStatus());
 ipcMain.handle('claude:login', () => settings.claudeLogin());
 ipcMain.handle('claude:logout', () => settings.claudeLogout());
 
-ipcMain.handle('agents:history', (e, agentId) => history.get(agentId) || []);
+// 대화 기록은 "직원 + 프로젝트" 단위로 따로 관리한다
+const histKey = (agentId, projectName) => `${agentId}::${projectName || ''}`;
+const sessions = new Map(); // histKey -> Claude 세션 ID (같은 프로젝트 대화 이어가기)
+const running = new Map(); // histKey -> AbortController (작업 중지용)
+
+ipcMain.handle('agents:history', (e, { agentId, projectName }) => history.get(histKey(agentId, projectName)) || []);
+
+// ── 결재 ─────────────────────────────────────────────────────────
+const pendingApprovals = new Map(); // id -> { resolve, request }
+
+function requestApproval(sender, request) {
+  const id = randomUUID();
+  const full = { id, createdAt: Date.now(), ...request };
+  return new Promise((resolve) => {
+    pendingApprovals.set(id, { resolve, request: full });
+    sender.send('approval:request', full);
+  });
+}
+
+ipcMain.handle('approval:respond', (e, { id, approved, reason }) => {
+  const p = pendingApprovals.get(id);
+  if (!p) return false;
+  pendingApprovals.delete(id);
+  p.resolve({ approved: !!approved, reason: reason || '' });
+  return true;
+});
+
+ipcMain.handle('approval:list', () => [...pendingApprovals.values()].map((p) => p.request));
+
+// 작업 중지: 결재 대기 중인 것도 모두 반려 처리
+ipcMain.handle('agents:stop', (e, { agentId, projectName }) => {
+  const key = histKey(agentId, projectName);
+  for (const [id, p] of pendingApprovals) {
+    if (p.request.key === key) {
+      pendingApprovals.delete(id);
+      p.resolve({ approved: false, reason: '작업 중지' });
+    }
+  }
+  running.get(key)?.abort();
+  return true;
+});
+
+// ── 프로젝트에서 일하기 ──────────────────────────────────────────
+ipcMain.handle('agents:work', async (e, { agentId, projectName, message }) => {
+  const agent = findAgent(agentId);
+  if (!agent) throw new Error('없는 직원입니다');
+  const project = findProject(projectName);
+  const key = histKey(agentId, projectName);
+  if (running.has(key)) throw new Error('이미 이 프로젝트에서 작업 중이에요');
+
+  const log = history.get(key) || [];
+  history.set(key, log);
+  log.push({ role: 'user', content: message });
+
+  const sender = e.sender;
+  const push = (entry) => {
+    log.push(entry);
+    sender.send('agents:event', { agentId, projectName, entry });
+  };
+
+  const abortController = new AbortController();
+  running.set(key, abortController);
+  try {
+    const result = await runInProject({
+      agent,
+      project,
+      message,
+      sessionId: sessions.get(key),
+      abortController,
+      onEvent: (ev) => push(ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }),
+      requestApproval: (req) =>
+        requestApproval(sender, { ...req, key, agentId, agentName: agent.name, projectName }),
+    });
+    if (result.sessionId) sessions.set(key, result.sessionId);
+    const entry = {
+      role: 'assistant',
+      content: result.text || '(작업 완료)',
+      meta: `${result.provider} · ${result.usage.input}/${result.usage.output} 토큰` +
+        (result.provider === 'claude' && result.costUsd ? ` · $${result.costUsd.toFixed(4)}` : ''),
+    };
+    log.push(entry);
+    return entry;
+  } catch (err) {
+    const entry = { role: 'assistant', content: '⚠️ ' + (abortController.signal.aborted ? '작업을 중지했어요' : err.message) };
+    log.push(entry);
+    return entry;
+  } finally {
+    running.delete(key);
+  }
+});
+
+function findProject(name) {
+  const dir = path.join(PROJECTS_DIR, String(name || ''));
+  if (!name || path.dirname(dir) !== PROJECTS_DIR || !fs.existsSync(dir)) throw new Error('없는 프로젝트예요');
+  return { name, path: dir };
+}
 
 ipcMain.handle('agents:chat', async (e, { agentId, message }) => {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
-  const log = history.get(agentId) || [];
+  const key = histKey(agentId, '');
+  const log = history.get(key) || [];
   log.push({ role: 'user', content: message });
   try {
     const result = await askLLM({
       provider: agent.provider,
       model: agent.model,
       system: agent.system,
-      messages: log.slice(-20),
+      messages: log
+        .filter((m) => m.role === 'user' || m.role === 'assistant')
+        .map(({ role, content }) => ({ role, content }))
+        .slice(-20),
     });
-    log.push({ role: 'assistant', content: result.text });
-    history.set(agentId, log);
+    const meta = `${result.provider} · ${result.usage.input}/${result.usage.output} 토큰`;
+    log.push({ role: 'assistant', content: result.text, meta });
+    history.set(key, log);
     return result;
   } catch (err) {
     log.pop();
