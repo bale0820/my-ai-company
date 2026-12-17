@@ -4,7 +4,8 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { agents, findAgent, publicInfo } = require('../src/agents');
-const { askLLM } = require('../src/llm');
+const { askLLM, resolveProvider } = require('../src/llm');
+const settings = require('./settings');
 
 // 회사 데이터가 저장될 폴더: 내 문서/MyAICompany/projects
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
@@ -42,7 +43,28 @@ ipcMain.handle('company:info', () => ({
   dir: COMPANY_DIR,
 }));
 
-ipcMain.handle('agents:list', () => agents.map(publicInfo));
+ipcMain.handle('agents:list', () =>
+  agents.map((a) => ({ ...publicInfo(a), activeProvider: resolveProvider(a.provider) }))
+);
+
+// ── 설정 ─────────────────────────────────────────────────────────
+ipcMain.handle('settings:get', async () => ({
+  fields: settings.fieldStatus(),
+  settings: settings.getSettings(),
+  claude: await settings.claudeAuthStatus(),
+}));
+ipcMain.handle('settings:reloadEnv', () => {
+  settings.applyToProcessEnv(); // PC 환경변수를 다시 읽어온다
+  return settings.fieldStatus();
+});
+ipcMain.handle('settings:saveValue', (e, { name, value }) => {
+  settings.saveValue(name, value);
+  return settings.fieldStatus();
+});
+ipcMain.handle('settings:set', (e, patch) => settings.setSettings(patch));
+ipcMain.handle('claude:status', () => settings.claudeAuthStatus());
+ipcMain.handle('claude:login', () => settings.claudeLogin());
+ipcMain.handle('claude:logout', () => settings.claudeLogout());
 
 ipcMain.handle('agents:history', (e, agentId) => history.get(agentId) || []);
 
@@ -89,7 +111,11 @@ ipcMain.handle('projects:create', (e, rawName) => {
   return { name, path: dir };
 });
 
-app.whenReady().then(createWindow);
+app.whenReady().then(async () => {
+  settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
+  await settings.claudeAuthStatus(); // Claude 계정 로그인 여부 확인
+  createWindow();
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

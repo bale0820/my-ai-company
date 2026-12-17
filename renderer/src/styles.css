@@ -59,3 +59,52 @@ button, input { font: inherit; }
 .msg.user { align-self: flex-end; background: #3b82f6; color: #fff; }
 .msg.assistant { align-self: flex-start; background: #22262d; }
 .msg .meta { font-size: 11px; opacity: .55; margin-top: 4px; }
+
+/* ── 설정 ─────────────────────────── */
+.settings-btn {
+  margin-left: auto; background: #22262d; color: inherit; border: 1px solid #333842;
+  border-radius: 6px; padding: 6px 12px; cursor: pointer;
+}
+.settings-btn:hover { background: #2a2e36; }
+.desk .conn { margin-top: 6px; font-size: 11px; color: #8b8f98; }
+.desk .conn-claude-account, .desk .conn-claude { color: #fbbf24; }
+.desk .conn-openai { color: #6ee7b7; }
+
+.overlay { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; z-index: 10; }
+.modal {
+  width: min(620px, 92vw); max-height: 88vh; overflow: auto; background: #1c1f25;
+  border: 1px solid #2a2e36; border-radius: 12px; padding: 18px 20px; position: relative;
+}
+.modal-head { display: flex; align-items: center; justify-content: space-between; }
+.modal-head h2 { margin: 0; font-size: 16px; }
+.modal section { margin-top: 18px; }
+.modal h3 { margin: 0 0 8px; font-size: 13px; color: #b9bdc6; }
+.section-head { display: flex; align-items: center; justify-content: space-between; }
+.card { background: #14161a; border: 1px solid #2a2e36; border-radius: 8px; padding: 12px; margin-bottom: 8px; }
+.card p { margin: 0 0 8px; }
+.muted { color: #8b8f98; }
+.hint { font-size: 12px; color: #6b6f78; margin: 6px 0 0 !important; }
+.badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #2a2e36; color: #b9bdc6; }
+.src-app { background: #1e3a8a; color: #bfdbfe; }
+.src-pc { background: #14532d; color: #bbf7d0; }
+.row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.modal button {
+  padding: 7px 12px; border: 0; border-radius: 6px; background: #3b82f6; color: #fff; cursor: pointer;
+}
+.modal button:disabled { opacity: .4; cursor: default; }
+.modal button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
+.modal button.small { padding: 4px 8px; font-size: 12px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.modal .seg button {
+  background: #14161a; border: 1px solid #2a2e36; color: #b9bdc6; text-align: left;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.modal .seg button.on { border-color: #3b82f6; background: #172036; color: #fff; }
+.seg span { font-size: 11px; opacity: .7; }
+.field-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.field code { font-size: 11px; color: #6b6f78; margin-left: 4px; }
+.preview { font-family: ui-monospace, monospace; font-size: 12px; color: #8b8f98; }
+.toast {
+  position: sticky; bottom: 0; margin-top: 12px; background: #3b82f6; color: #fff;
+  padding: 8px 12px; border-radius: 8px; font-size: 13px;
+}

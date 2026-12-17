@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
+import Settings from './Settings.jsx';
 
 const api = window.company;
+
+const PROVIDER_LABEL = {
+  claude: 'Claude · API 키',
+  'claude-account': 'Claude · 계정',
+  openai: 'GPT · API 키',
+  mock: 'mock (연결 안 됨)',
+};
 
 export default function App() {
   const [info, setInfo] = useState(null);
@@ -12,6 +20,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [newProject, setNewProject] = useState('');
   const [error, setError] = useState('');
+  const [showSettings, setShowSettings] = useState(false);
   const chatEnd = useRef(null);
 
   // 프로그램 켜질 때 회사 정보 불러오기
@@ -29,6 +38,13 @@ export default function App() {
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
+
+  // 설정이 바뀌면 직원 연결 상태(Claude 계정 / API 키 / mock) 다시 불러오기
+  async function refreshAgents() {
+    const list = await api.agents.list();
+    setAgents(list);
+    setCurrent((c) => (c ? list.find((a) => a.id === c.id) || c : c));
+  }
 
   async function selectAgent(a) {
     setCurrent(a);
@@ -74,7 +90,9 @@ export default function App() {
         <span className="logo">🏢</span>
         <strong>{info?.name ?? '...'}</strong>
         <span className="sub">CEO 집무실</span>
+        <button className="settings-btn" onClick={() => setShowSettings(true)}>⚙️ 설정</button>
       </header>
+      {showSettings && <Settings onClose={() => setShowSettings(false)} onChanged={refreshAgents} />}
 
       <div className="body">
         {/* 왼쪽: 프로젝트 */}
@@ -107,6 +125,7 @@ export default function App() {
                 <div className="avatar">🧑‍💻</div>
                 <div className="name">{a.name}</div>
                 <div className="role">{a.role}</div>
+                <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
                 <div className={'status' + (busy && current?.id === a.id ? ' working' : '')}>
                   {busy && current?.id === a.id ? '작업 중...' : '대기 중'}
                 </div>

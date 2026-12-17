@@ -35,11 +35,24 @@ npm run dev              # 개발 모드: 프로그램 창이 뜨고, 코드 고
 
 프로젝트는 `문서/MyAICompany/projects` 폴더에 만들어진다.
 
+## ⚙️ 설정 (AI 연결)
+
+프로그램 오른쪽 위 **⚙️ 설정**에서 세 가지 방법 중 하나로 연결한다.
+
+| 방법 | 설명 |
+|---|---|
+| Claude 계정 로그인 | 내 Claude 구독으로 사용 (개인 용도). 로그인 창에서 브라우저 인증 |
+| PC 환경변수 | Windows 사용자 환경변수 `ANTHROPIC_API_KEY` 등을 자동으로 읽음 (재로그인 불필요, "다시 불러오기" 버튼) |
+| 앱에 직접 저장 | 설정 화면에서 입력. Windows 보안 저장소로 암호화 |
+
+우선순위: 앱에 저장한 값 → PC 환경변수. 연결 방식(자동 / Claude 계정 / API 키)은 설정에서 고른다.
+
 ## 구조
 
 ```
 electron/
 ├── main.js        # 프로그램 창, 파일·AI 같은 PC 권한 작업 (IPC)
+├── settings.js    # 환경변수 읽기, 키 암호화 저장, Claude 계정 로그인
 └── preload.js     # 화면에 허락한 기능만 window.company 로 공개
 renderer/          # 화면 (React + Vite)
 └── src/App.jsx    # 프로젝트 | 사무실 | 채팅 3단 화면

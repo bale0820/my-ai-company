@@ -12,4 +12,15 @@ contextBridge.exposeInMainWorld('company', {
     list: () => ipcRenderer.invoke('projects:list'),
     create: (name) => ipcRenderer.invoke('projects:create', name),
   },
+  settings: {
+    get: () => ipcRenderer.invoke('settings:get'),
+    reloadEnv: () => ipcRenderer.invoke('settings:reloadEnv'),
+    saveValue: (name, value) => ipcRenderer.invoke('settings:saveValue', { name, value }),
+    set: (patch) => ipcRenderer.invoke('settings:set', patch),
+  },
+  claude: {
+    status: () => ipcRenderer.invoke('claude:status'),
+    login: () => ipcRenderer.invoke('claude:login'),
+    logout: () => ipcRenderer.invoke('claude:logout'),
+  },
 });

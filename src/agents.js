@@ -8,7 +8,10 @@ const agents = [
     name: '김개발',
     role: '백엔드 개발자',
     provider: 'claude',
-    model: process.env.CLAUDE_MODEL || 'claude-sonnet-5-5',
+    // getter: 설정 화면에서 모델을 바꾸면 재시작 없이 바로 반영
+    get model() {
+      return process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+    },
     system:
       '너는 이 회사의 백엔드 개발자 김개발이다. Node.js/Express 전문가다. ' +
       'CEO의 지시를 받으면 짧게 계획을 말하고, 필요한 코드를 제시한다. 한국어로 답한다.',

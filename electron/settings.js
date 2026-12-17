@@ -1,0 +1,195 @@
+// 설정 관리: PC 환경변수 읽기, 앱 안에서 입력한 키 암호화 저장, Claude 계정 로그인
+const { app, safeStorage } = require('electron');
+const { execFile, execFileSync, spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+
+// 설정 화면에서 다루는 값들
+const FIELDS = [
+  { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
+  { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
+  { name: 'CLAUDE_MODEL', label: 'Claude 모델', secret: false, placeholder: 'claude-sonnet-5-5' },
+];
+
+const dataDir = () => app.getPath('userData');
+const secretsFile = () => path.join(dataDir(), 'secrets.json');
+const settingsFile = () => path.join(dataDir(), 'settings.json');
+
+// 프로그램이 켜질 때의 원래 환경변수 (나중에 다시 계산할 때 기준)
+const originalEnv = Object.fromEntries(FIELDS.map((f) => [f.name, process.env[f.name]]));
+
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+function writeJson(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(data, null, 2));
+}
+
+// ── 1. 앱 안에 저장한 값 (Windows 보안 저장소로 암호화) ─────────────────
+function loadSaved() {
+  const raw = readJson(secretsFile(), {});
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    try {
+      out[k] = v.enc ? safeStorage.decryptString(Buffer.from(v.value, 'base64')) : v.value;
+    } catch {
+      /* 복호화 실패(다른 PC에서 복사한 파일 등)는 무시 */
+    }
+  }
+  return out;
+}
+
+function saveValue(name, value) {
+  if (!FIELDS.some((f) => f.name === name)) throw new Error('알 수 없는 설정입니다');
+  const raw = readJson(secretsFile(), {});
+  const v = String(value || '').trim();
+  if (!v) delete raw[name];
+  else if (safeStorage.isEncryptionAvailable()) {
+    raw[name] = { enc: true, value: safeStorage.encryptString(v).toString('base64') };
+  } else {
+    raw[name] = { enc: false, value: v };
+  }
+  writeJson(secretsFile(), raw);
+  applyToProcessEnv();
+}
+
+// ── 2. PC 환경변수 (Windows는 레지스트리에서 최신 값을 바로 읽어서 재로그인 불필요) ──
+function readPcEnv(name) {
+  if (process.platform === 'win32') {
+    for (const hive of ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment']) {
+      try {
+        const out = execFileSync('reg', ['query', hive, '/v', name], { encoding: 'utf8', windowsHide: true });
+        const m = out.match(new RegExp(`${name}\\s+REG_(?:EXPAND_)?SZ\\s+(.*)`));
+        if (m && m[1].trim()) return m[1].trim();
+      } catch {
+        /* 해당 위치에 값 없음 */
+      }
+    }
+  }
+  return originalEnv[name];
+}
+
+// ── 우선순위: 앱에 저장한 값 > PC 환경변수 ───────────────────────────
+function applyToProcessEnv() {
+  const saved = loadSaved();
+  for (const f of FIELDS) {
+    const value = saved[f.name] || readPcEnv(f.name);
+    if (value) process.env[f.name] = value;
+    else delete process.env[f.name];
+  }
+  process.env.MYCO_CLAUDE_AUTH = getSettings().claudeAuth;
+}
+
+function fieldStatus() {
+  const saved = loadSaved();
+  return FIELDS.map((f) => {
+    const value = saved[f.name] || readPcEnv(f.name);
+    const source = saved[f.name] ? 'app' : value ? 'pc' : 'none';
+    let preview = '';
+    if (value) preview = f.secret ? `••••${value.slice(-4)}` : value;
+    return { ...f, source, preview };
+  });
+}
+
+// ── 일반 설정 ──────────────────────────────────────────────────────
+function getSettings() {
+  return { claudeAuth: 'auto', ...readJson(settingsFile(), {}) };
+}
+function setSettings(patch) {
+  const next = { ...getSettings(), ...patch };
+  if (!['auto', 'apikey', 'subscription'].includes(next.claudeAuth)) throw new Error('잘못된 연결 방식');
+  writeJson(settingsFile(), next);
+  applyToProcessEnv();
+  return next;
+}
+
+// ── 3. Claude 계정 로그인 (Claude Agent SDK에 들어 있는 claude 프로그램 사용) ──
+function claudeExe() {
+  try {
+    const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`;
+    const dir = path.dirname(require.resolve(pkg));
+    const exe = path.join(dir, process.platform === 'win32' ? 'claude.exe' : 'claude');
+    // 설치 버전에서는 실행 파일이 app.asar 밖(app.asar.unpacked)에 있어야 실행 가능
+    return exe.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+  } catch {
+    return null;
+  }
+}
+
+function envWithoutKey() {
+  const env = { ...process.env };
+  delete env.ANTHROPIC_API_KEY;
+  return env;
+}
+
+function claudeAuthStatus() {
+  return new Promise((resolve) => {
+    const exe = claudeExe();
+    if (!exe || !fs.existsSync(exe)) {
+      process.env.MYCO_CLAUDE_LOGGED_IN = '0';
+      return resolve({ available: false, loggedIn: false, error: 'Claude 실행 파일을 찾지 못했어요' });
+    }
+    process.env.MYCO_CLAUDE_EXE = exe;
+    execFile(exe, ['auth', 'status', '--json'], { env: envWithoutKey(), timeout: 20000, windowsHide: true }, (err, stdout) => {
+      let info = {};
+      try {
+        info = JSON.parse(stdout);
+      } catch {
+        /* 출력이 JSON이 아니면 로그인 안 된 것으로 처리 */
+      }
+      const loggedIn = !!info.loggedIn;
+      process.env.MYCO_CLAUDE_LOGGED_IN = loggedIn ? '1' : '0';
+      resolve({
+        available: true,
+        loggedIn,
+        authMethod: info.authMethod,
+        email: info.email || info.account?.email,
+        plan: info.subscriptionType || info.plan,
+        error: !loggedIn && err ? String(err.message).split('\n')[0] : undefined,
+      });
+    });
+  });
+}
+
+// 로그인은 브라우저 인증이 필요해서 별도 콘솔 창으로 띄운다
+function claudeLogin() {
+  const exe = claudeExe();
+  if (!exe || !fs.existsSync(exe)) throw new Error('Claude 실행 파일을 찾지 못했어요');
+  if (process.platform === 'win32') {
+    spawn('cmd.exe', ['/c', 'start', '"Claude 로그인"', `"${exe}"`, 'auth', 'login', '--claudeai'], {
+      windowsVerbatimArguments: true,
+      detached: true,
+      stdio: 'ignore',
+      env: envWithoutKey(),
+    }).unref();
+    return { opened: true };
+  }
+  return { opened: false, command: `"${exe}" auth login --claudeai` };
+}
+
+function claudeLogout() {
+  return new Promise((resolve) => {
+    const exe = claudeExe();
+    if (!exe) return resolve({ ok: false });
+    execFile(exe, ['auth', 'logout'], { env: envWithoutKey(), timeout: 20000, windowsHide: true }, () => {
+      process.env.MYCO_CLAUDE_LOGGED_IN = '0';
+      resolve({ ok: true });
+    });
+  });
+}
+
+module.exports = {
+  applyToProcessEnv,
+  fieldStatus,
+  saveValue,
+  getSettings,
+  setSettings,
+  claudeAuthStatus,
+  claudeLogin,
+  claudeLogout,
+};
