@@ -3,7 +3,8 @@ require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') }
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { agents, findAgent, publicInfo } = require('../src/agents');
+const { agents, findAgent, publicInfo, setDepartments, getDepartments } = require('../src/agents');
+const { DEFAULT_DEPARTMENTS } = require('../src/departments');
 const { askLLM, resolveProvider } = require('../src/llm');
 const settings = require('./settings');
 const { runInProject } = require('./work');
@@ -13,6 +14,21 @@ const { randomUUID } = require('crypto');
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
 const PROJECTS_DIR = path.join(COMPANY_DIR, 'projects');
 fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+
+// 부서·직원·용어집: 문서/MyAICompany/departments.json (직접 고쳐도 된다)
+const DEPARTMENTS_FILE = path.join(COMPANY_DIR, 'departments.json');
+function loadDepartments() {
+  try {
+    setDepartments(JSON.parse(fs.readFileSync(DEPARTMENTS_FILE, 'utf8')));
+  } catch {
+    setDepartments(JSON.parse(JSON.stringify(DEFAULT_DEPARTMENTS)));
+    saveDepartments();
+  }
+}
+function saveDepartments() {
+  fs.writeFileSync(DEPARTMENTS_FILE, JSON.stringify(getDepartments(), null, 2));
+}
+loadDepartments();
 
 const history = new Map(); // agentId -> 대화 기록 (다음 단계에서 SQLite로 옮김)
 
@@ -48,6 +64,36 @@ ipcMain.handle('company:info', () => ({
 ipcMain.handle('agents:list', () =>
   agents.map((a) => ({ ...publicInfo(a), activeProvider: resolveProvider(a.provider) }))
 );
+
+// ── 부서 · 용어집 ────────────────────────────────────────────────
+ipcMain.handle('departments:list', () =>
+  getDepartments().map(({ id, name, icon, mission, glossary, members }) => ({
+    id, name, icon, mission, glossary, memberIds: (members || []).map((m) => m.id),
+  }))
+);
+
+ipcMain.handle('departments:addTerm', (e, { departmentId, term, meaning }) => {
+  const dept = getDepartments().find((d) => d.id === departmentId);
+  const t = String(term || '').trim();
+  const m = String(meaning || '').trim();
+  if (!dept) throw new Error('없는 부서예요');
+  if (!t || !m) throw new Error('용어와 뜻을 모두 입력하세요');
+  const existing = dept.glossary.find((g) => g.term === t);
+  if (existing) existing.meaning = m;
+  else dept.glossary.push({ term: t, meaning: m });
+  setDepartments(getDepartments()); // 직원 프롬프트에 새 용어 반영
+  saveDepartments();
+  return dept.glossary;
+});
+
+ipcMain.handle('departments:removeTerm', (e, { departmentId, term }) => {
+  const dept = getDepartments().find((d) => d.id === departmentId);
+  if (!dept) throw new Error('없는 부서예요');
+  dept.glossary = dept.glossary.filter((g) => g.term !== term);
+  setDepartments(getDepartments());
+  saveDepartments();
+  return dept.glossary;
+});
 
 // ── 설정 ─────────────────────────────────────────────────────────
 ipcMain.handle('settings:get', async () => ({

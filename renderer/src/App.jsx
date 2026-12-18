@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import Settings from './Settings.jsx';
 import ApprovalCard from './ApprovalCard.jsx';
+import Glossary, { Highlight } from './Glossary.jsx';
+
+const AVATAR = { planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
 
 const api = window.company;
 
@@ -24,7 +27,10 @@ export default function App() {
   const [newProject, setNewProject] = useState('');
   const [error, setError] = useState('');
   const [showSettings, setShowSettings] = useState(false);
+  const [departments, setDepartments] = useState([]);
+  const [showGlossary, setShowGlossary] = useState(false);
   const chatEnd = useRef(null);
+  const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
 
   const key = (agentId, projectName) => `${agentId}::${projectName || ''}`;
@@ -37,6 +43,7 @@ export default function App() {
       setInfo(await api.info());
       setProjects(await api.projects.list());
       setApprovals(await api.approvals.list());
+      setDepartments(await api.departments.list());
       const list = await api.agents.list();
       setAgents(list);
       if (list[0]) open(list[0], null);
@@ -124,6 +131,17 @@ export default function App() {
     setMessages((m) => [...m, { role: 'activity', content: approved ? '✅ CEO 승인' : `❌ CEO 반려${reason ? `: ${reason}` : ''}` }]);
   }
 
+  // 용어를 누르면 질문을 입력창에 채워 준다
+  function askTerm(term) {
+    setInput(`"${term}"이(가) 뭐야? 우리 회사 일에 빗대서 쉽게 설명해줘`);
+    inputRef.current?.focus();
+  }
+
+  function updateGlossary(departmentId, glossary) {
+    setDepartments((ds) => ds.map((d) => (d.id === departmentId ? { ...d, glossary } : d)));
+  }
+
+  const dept = departments.find((d) => d.id === current?.departmentId);
   const myApprovals = approvals.filter((a) => a.key === currentKey);
   const otherApprovals = approvals.length - myApprovals.length;
 
@@ -169,37 +187,55 @@ export default function App() {
 
         {/* 가운데: 사무실 */}
         <main className="panel office">
-          <h2>🏢 사무실</h2>
-          <div className="desks">
-            {agents.map((a) => {
-              const working = busyKeys.some((k) => k.startsWith(a.id + '::'));
-              const waiting = approvals.some((x) => x.agentId === a.id);
-              return (
-                <button
-                  key={a.id}
-                  className={'desk' + (current?.id === a.id ? ' active' : '')}
-                  onClick={() => open(a, project)}
-                >
-                  <div className="avatar">🧑‍💻</div>
-                  <div className="name">{a.name}</div>
-                  <div className="role">{a.role}</div>
-                  <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
-                  <div className={'status' + (waiting ? ' waiting' : working ? ' working' : '')}>
-                    {waiting ? '✋ 결재 대기' : working ? '작업 중...' : '대기 중'}
-                  </div>
-                </button>
-              );
-            })}
-            <div className="desk hire">＋<div className="role">직원 채용 (준비 중)</div></div>
+          <h2>🏢 사무실 <span className="muted small">부서를 눌러 팀장과 대화하세요</span></h2>
+          <div className="floors">
+            {departments.map((d) => (
+              <div key={d.id} className={'dept' + (dept?.id === d.id ? ' active' : '')}>
+                <div className="dept-head">
+                  <span className="dept-name">{d.icon} {d.name}</span>
+                  <span className="dept-terms">📖 {d.glossary.length}</span>
+                </div>
+                <p className="dept-mission">{d.mission}</p>
+                <div className="desks">
+                  {agents
+                    .filter((a) => a.departmentId === d.id)
+                    .map((a) => {
+                      const working = busyKeys.some((k) => k.startsWith(a.id + '::'));
+                      const waiting = approvals.some((x) => x.agentId === a.id);
+                      return (
+                        <button
+                          key={a.id}
+                          className={'desk' + (current?.id === a.id ? ' active' : '')}
+                          onClick={() => open(a, project)}
+                        >
+                          <div className="avatar">{AVATAR[d.id] || '🧑‍💻'}</div>
+                          <div className="name">{a.name}</div>
+                          <div className="role">{a.title}</div>
+                          <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
+                          <div className={'status' + (waiting ? ' waiting' : working ? ' working' : '')}>
+                            {waiting ? '✋ 결재 대기' : working ? '작업 중...' : '대기 중'}
+                          </div>
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            ))}
           </div>
         </main>
 
         {/* 오른쪽: 채팅 + 결재 */}
         <section className="panel chat">
           <h2>
-            💬 {current ? current.name : '직원을 선택하세요'}
+            {dept ? `${dept.icon} ${dept.name}` : '💬'} · {current ? `${current.name} ${current.title || ''}` : '직원을 선택하세요'}
             <span className="where">{project ? `📂 ${project.name}` : '일반 대화'}</span>
+            {dept && (
+              <button className={'glossary-btn' + (showGlossary ? ' on' : '')} onClick={() => setShowGlossary((s) => !s)}>
+                📖 용어집
+              </button>
+            )}
           </h2>
+          {showGlossary && dept && <Glossary department={dept} onAsk={askTerm} onChanged={updateGlossary} />}
           <div className="messages">
             {messages.length === 0 && project && (
               <p className="tip">
@@ -209,7 +245,11 @@ export default function App() {
             )}
             {messages.map((m, i) => (
               <div key={i} className={'msg ' + m.role}>
-                {m.content}
+                {m.role === 'assistant' || m.role === 'note' ? (
+                  <Highlight text={m.content} glossary={dept?.glossary} onAsk={askTerm} />
+                ) : (
+                  m.content
+                )}
                 {m.meta && <div className="meta">{m.meta}</div>}
               </div>
             ))}
@@ -221,9 +261,12 @@ export default function App() {
           </div>
           <form onSubmit={send} className="row">
             <input
+              ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={project ? `${project.name}에서 할 일 지시` : '지시 내용 입력'}
+              placeholder={
+                project ? `${project.name}에서 할 일 지시` : dept ? `${dept.name}에 질문하거나 지시하기` : '지시 내용 입력'
+              }
               disabled={!current}
             />
             {busy && project ? (

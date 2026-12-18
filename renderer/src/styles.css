@@ -134,3 +134,43 @@ button, input { font: inherit; }
 .approval .approve { background: #16a34a; }
 .approval .reject { background: #b91c1c; }
 .row .stop { background: #b91c1c; }
+
+/* ── 부서 / 용어집 ─────────────────── */
+.small { font-size: 11px; font-weight: 400; }
+.floors { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; align-items: start; }
+.dept { border: 1px solid #2a2e36; border-radius: 10px; padding: 10px 12px; background: #181b20; }
+.dept.active { border-color: #3b82f6; }
+.dept-head { display: flex; justify-content: space-between; align-items: center; }
+.dept-name { font-weight: 600; }
+.dept-terms { font-size: 11px; color: #8b8f98; }
+.dept-mission { margin: 4px 0 8px; font-size: 12px; color: #8b8f98; }
+.dept .desks { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.dept .desk { padding: 10px 8px; }
+.dept .desk .avatar { font-size: 26px; }
+
+.glossary-btn {
+  margin-left: auto; font-size: 12px; padding: 3px 10px; border-radius: 999px; cursor: pointer;
+  background: #22262d; color: #b9bdc6; border: 1px solid #333842;
+}
+.glossary-btn.on { background: #3b82f6; color: #fff; border-color: #3b82f6; }
+.glossary {
+  background: #14161a; border: 1px solid #2a2e36; border-radius: 8px; padding: 10px;
+  margin-bottom: 10px; max-height: 42%; overflow: auto; flex-shrink: 0;
+}
+.glossary-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 13px; }
+.glossary-head .muted { font-size: 11px; }
+.terms { display: flex; flex-direction: column; gap: 4px; }
+.term-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: start; font-size: 12px; }
+.term-chip {
+  background: #172036; color: #93c5fd; border: 1px solid #1e3a8a; border-radius: 6px;
+  padding: 2px 8px; cursor: pointer; white-space: nowrap; font-size: 12px;
+}
+.term-chip:hover { background: #1e3a8a; color: #fff; }
+.term-meaning { color: #b9bdc6; line-height: 1.5; padding-top: 2px; }
+.term-del { background: none; border: 0; color: #5d616a; cursor: pointer; font-size: 11px; }
+.term-del:hover { color: #f87171; }
+.term-add { margin-top: 8px; background: none; border: 1px dashed #333842; color: #8b8f98; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+.term-form { display: grid; grid-template-columns: 1fr 2fr auto; gap: 6px; margin-top: 8px; }
+.term-form input { padding: 6px 8px; border-radius: 6px; border: 1px solid #333842; background: #0f1114; color: inherit; font-size: 12px; }
+.term-form button { border: 0; border-radius: 6px; background: #3b82f6; color: #fff; padding: 0 10px; cursor: pointer; }
+.msg .term { border-bottom: 1px dashed #60a5fa; color: #bfdbfe; cursor: help; }

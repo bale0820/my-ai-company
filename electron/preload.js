@@ -18,6 +18,11 @@ contextBridge.exposeInMainWorld('company', {
     stop: (agentId, projectName) => ipcRenderer.invoke('agents:stop', { agentId, projectName }),
     onEvent: (cb) => on('agents:event', cb),
   },
+  departments: {
+    list: () => ipcRenderer.invoke('departments:list'),
+    addTerm: (departmentId, term, meaning) => ipcRenderer.invoke('departments:addTerm', { departmentId, term, meaning }),
+    removeTerm: (departmentId, term) => ipcRenderer.invoke('departments:removeTerm', { departmentId, term }),
+  },
   approvals: {
     list: () => ipcRenderer.invoke('approval:list'),
     respond: (id, approved, reason) => ipcRenderer.invoke('approval:respond', { id, approved, reason }),

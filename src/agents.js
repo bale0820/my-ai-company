@@ -1,22 +1,49 @@
-// 회사 직원 명단. 직원 추가 = 이 배열에 한 명 추가.
-// provider: 'claude' | 'openai' | 'mock'
-// model 이름은 .env에서 바꿀 수 있다.
+// 직원 명단: 부서(departments) 정보로부터 만들어진다.
+// 직원마다 부서의 임무와 전문용어를 아는 시스템 프롬프트를 갖는다.
+const { DEFAULT_DEPARTMENTS } = require('./departments');
 
-const agents = [
-  {
-    id: 'dev',
-    name: '김개발',
-    role: '백엔드 개발자',
-    provider: 'claude',
-    // getter: 설정 화면에서 모델을 바꾸면 재시작 없이 바로 반영
-    get model() {
-      return process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
-    },
-    system:
-      '너는 이 회사의 백엔드 개발자 김개발이다. Node.js/Express 전문가다. ' +
-      'CEO의 지시를 받으면 짧게 계획을 말하고, 필요한 코드를 제시한다. 한국어로 답한다.',
-  },
-];
+const agents = []; // 다른 파일이 같은 배열을 계속 참조하도록 내용만 바꾼다
+let departments = [];
+
+function buildSystemPrompt(dept, member) {
+  const terms = dept.glossary.map((g) => `- ${g.term}: ${g.meaning}`).join('\n');
+  return (
+    `너는 이 회사 ${dept.name}의 ${member.title} ${member.name}이다. 직무: ${member.role}.\n` +
+    `${dept.name}의 임무: ${dept.mission}\n\n` +
+    `[${dept.name} 전문용어]\n${terms}\n\n` +
+    `대화 규칙:\n` +
+    `- ${dept.name} 실무자처럼 위 전문용어를 자연스럽게 사용한다.\n` +
+    `- CEO는 이 분야를 배우는 중이다. 전문용어가 대화에서 처음 나오면 괄호로 쉽게 풀어 준다. 예: MVP(핵심 기능만 담은 최소 버전)\n` +
+    `- 다른 부서의 일이 필요하면 어느 부서에 무엇을 요청해야 하는지 알려 준다.\n` +
+    `- 답은 짧고 실무적으로, 한국어로 한다.`
+  );
+}
+
+function setDepartments(list) {
+  departments = list;
+  agents.length = 0;
+  for (const dept of list) {
+    for (const m of dept.members || []) {
+      agents.push({
+        id: m.id,
+        name: m.name,
+        title: m.title,
+        role: m.role,
+        departmentId: dept.id,
+        provider: m.provider || 'claude',
+        // getter: 설정 화면에서 모델을 바꾸면 재시작 없이 바로 반영
+        get model() {
+          return m.model || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+        },
+        system: buildSystemPrompt(dept, m),
+      });
+    }
+  }
+}
+
+function getDepartments() {
+  return departments;
+}
 
 function findAgent(id) {
   return agents.find((a) => a.id === id);
@@ -24,7 +51,17 @@ function findAgent(id) {
 
 // 바깥에 보여줄 때는 system 프롬프트 같은 내부 정보는 숨긴다
 function publicInfo(a) {
-  return { id: a.id, name: a.name, role: a.role, provider: a.provider, model: a.model };
+  return {
+    id: a.id,
+    name: a.name,
+    title: a.title,
+    role: a.role,
+    departmentId: a.departmentId,
+    provider: a.provider,
+    model: a.model,
+  };
 }
 
-module.exports = { agents, findAgent, publicInfo };
+setDepartments(JSON.parse(JSON.stringify(DEFAULT_DEPARTMENTS))); // 기본값으로 시작
+
+module.exports = { agents, findAgent, publicInfo, setDepartments, getDepartments };
