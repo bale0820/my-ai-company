@@ -8,18 +8,27 @@
 
 const providers = {
   // Claude (API 키 방식)
-  async claude({ model, system, messages }) {
+  async claude({ model, system, messages, maxTokens }) {
     const Anthropic = require('@anthropic-ai/sdk');
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const res = await client.messages.create({
       model,
-      max_tokens: 2048,
+      max_tokens: maxTokens, // 답변 길이 상한 (출력은 입력보다 5배 비싸다)
+      // 자동 프롬프트 캐싱: 시스템 프롬프트 + 이전 대화처럼 "앞부분이 같은" 입력은
+      // 다음 요청부터 캐시에서 읽어서 입력 비용이 크게 줄어든다 (5분 유지, 쓸 때마다 연장)
+      cache_control: { type: 'ephemeral' },
       system,
       messages,
     });
+    const u = res.usage;
     return {
       text: res.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n'),
-      usage: { input: res.usage.input_tokens, output: res.usage.output_tokens },
+      usage: {
+        input: u.input_tokens,
+        output: u.output_tokens,
+        cacheRead: u.cache_read_input_tokens || 0,
+        cacheWrite: u.cache_creation_input_tokens || 0,
+      },
     };
   },
 
@@ -49,22 +58,25 @@ const providers = {
       if (m.type !== 'result') continue;
       if (m.subtype !== 'success' || m.is_error) throw new Error(m.result || m.subtype);
       text = m.result;
-      usage = { input: m.usage?.input_tokens ?? 0, output: m.usage?.output_tokens ?? 0 };
+      usage = sdkUsage(m.usage);
     }
-    return { text, usage };
+    return { text, usage }; // 계정 방식은 Agent SDK가 알아서 캐싱한다
   },
 
   // GPT (OpenAI)
-  async openai({ model, system, messages }) {
+  async openai({ model, system, messages, maxTokens }) {
     const OpenAI = require('openai');
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const res = await client.chat.completions.create({
       model,
+      max_completion_tokens: maxTokens,
       messages: [{ role: 'system', content: system }, ...messages],
     });
+    // OpenAI는 자동 캐싱. prompt_tokens 안에 캐시된 토큰이 포함되어 있어서 빼서 계산
+    const cached = res.usage.prompt_tokens_details?.cached_tokens || 0;
     return {
       text: res.choices[0].message.content,
-      usage: { input: res.usage.prompt_tokens, output: res.usage.completion_tokens },
+      usage: { input: res.usage.prompt_tokens - cached, output: res.usage.completion_tokens, cacheRead: cached, cacheWrite: 0 },
     };
   },
 
@@ -77,6 +89,16 @@ const providers = {
     };
   },
 };
+
+// Agent SDK 결과의 사용량을 공통 형식으로
+function sdkUsage(u = {}) {
+  return {
+    input: u.input_tokens ?? 0,
+    output: u.output_tokens ?? 0,
+    cacheRead: u.cache_read_input_tokens ?? 0,
+    cacheWrite: u.cache_creation_input_tokens ?? 0,
+  };
+}
 
 // 대화 기록을 한 덩어리 텍스트로 (계정 방식은 한 번에 프롬프트 하나만 보냄)
 function toTranscript(messages) {
@@ -103,12 +125,20 @@ function resolveProvider(provider) {
   return provider;
 }
 
-async function askLLM({ provider, model, system, messages }) {
+async function askLLM({ provider, model, system, messages, maxTokens = 1024 }) {
   const actual = resolveProvider(provider);
   const fn = providers[actual];
   if (!fn) throw new Error(`지원하지 않는 provider: ${provider}`);
-  const result = await fn({ model, system, messages });
-  return { ...result, provider: actual };
+  const result = await fn({ model, system, messages, maxTokens });
+  return { ...result, provider: actual, model };
 }
 
-module.exports = { askLLM, resolveProvider };
+// 대화 기록 줄이기: 오래된 메시지는 빼고 최근 것만 보낸다 (요청마다 보내는 입력 토큰 절약)
+function trimHistory(messages, keep = 10) {
+  if (messages.length <= keep) return messages;
+  let recent = messages.slice(-keep);
+  if (recent[0].role !== 'user') recent = recent.slice(1); // Claude API는 user 메시지로 시작해야 한다
+  return recent;
+}
+
+module.exports = { askLLM, resolveProvider, sdkUsage, trimHistory };

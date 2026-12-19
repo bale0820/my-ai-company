@@ -1,11 +1,16 @@
 // 프로젝트 작업: 직원이 선택한 프로젝트 폴더 안에서 파일을 읽고/쓰고/명령을 실행한다.
 // 읽기는 자동 허용, 쓰기·수정·명령 실행은 CEO 결재(승인)를 받아야 한다.
 const path = require('path');
-const { resolveProvider } = require('../src/llm');
+const { resolveProvider, sdkUsage } = require('../src/llm');
 
 // 직원이 쓸 수 있는 도구
 const TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash'];
 const READ_ONLY = ['Read', 'Glob', 'Grep']; // 결재 없이 자동 허용
+// 토큰 낭비 방지: 거대한 자동 생성 폴더는 읽지 못하게 막는다
+const IGNORED_DIRS = ['node_modules', '.git', 'dist', 'build', 'release', '.next', 'coverage', '__pycache__', '.venv'];
+function touchesIgnored(...values) {
+  return values.some((v) => v && String(v).split(/[\\/]/).some((part) => IGNORED_DIRS.includes(part)));
+}
 
 // 경로가 프로젝트 폴더 안인지 확인 (../ 로 빠져나가는 것 차단)
 function isInside(projectDir, target) {
@@ -81,10 +86,12 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     `지금 너는 "${project.name}" 프로젝트 폴더(${projectDir})에서 일하고 있다.\n` +
     `- 파일은 반드시 이 폴더 안에서만 만들고 수정한다.\n` +
     `- 파일을 쓰거나 명령을 실행하면 CEO의 결재를 받는다. 반려되면 이유를 반영해서 다른 방법을 찾는다.\n` +
+    `- ${IGNORED_DIRS.join(', ')} 폴더는 읽거나 검색하지 않는다 (토큰 낭비).\n` +
+    `- 필요한 파일만 골라 읽고, 같은 파일을 반복해서 읽지 않는다.\n` +
     `- 작업이 끝나면 무엇을 했는지 짧게 보고한다. 한국어로 답한다.`;
 
   let text = '';
-  let usage = { input: 0, output: 0 };
+  let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let newSessionId = sessionId;
   let costUsd = 0;
 
@@ -95,14 +102,37 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
       model: agent.model,
       systemPrompt,
       tools: TOOLS,
-      allowedTools: READ_ONLY,
       permissionMode: 'default',
       settingSources: [],
-      maxTurns: 40,
+      maxTurns: 20, // 무한 반복으로 토큰이 새지 않게 상한
       resume: sessionId || undefined, // 같은 프로젝트에서는 이전 대화를 이어간다
       env,
       abortController,
       pathToClaudeCodeExecutable: process.env.MYCO_CLAUDE_EXE || undefined,
+
+      // 읽기 도구 검문소: 읽기는 결재 없이 자동 허용되므로 hook으로 먼저 걸러낸다
+      // (프로젝트 밖 경로, node_modules 같은 거대한 폴더 → 차단)
+      hooks: {
+        PreToolUse: [
+          {
+            matcher: 'Read|Glob|Grep',
+            hooks: [
+              async (hookInput) => {
+                const ti = hookInput.tool_input || {};
+                let reason = null;
+                if (!isInside(projectDir, ti.file_path || ti.path)) reason = '프로젝트 폴더 밖의 파일은 읽을 수 없습니다.';
+                else if (touchesIgnored(ti.file_path, ti.path, ti.pattern, ti.glob))
+                  reason = `${IGNORED_DIRS.join(', ')} 폴더는 읽지 않습니다 (토큰 절약). 소스 파일만 보세요.`;
+                if (!reason) return {};
+                onEvent({ kind: 'activity', text: `🚫 차단: ${reason}` });
+                return {
+                  hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason },
+                };
+              },
+            ],
+          },
+        ],
+      },
 
       // 결재: 읽기 외의 도구는 여기로 와서 CEO 승인을 기다린다
       canUseTool: async (toolName, input) => {
@@ -110,6 +140,10 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
         if (!isInside(projectDir, target)) {
           onEvent({ kind: 'activity', text: `⛔ 프로젝트 밖 접근 차단: ${target}` });
           return { behavior: 'deny', message: '프로젝트 폴더 밖의 파일은 다룰 수 없습니다.' };
+        }
+        if (touchesIgnored(input.file_path, input.path, input.pattern, input.glob)) {
+          onEvent({ kind: 'activity', text: `🚫 토큰 절약: ${IGNORED_DIRS.join('/')} 폴더 접근 차단` });
+          return { behavior: 'deny', message: `${IGNORED_DIRS.join(', ')} 폴더는 읽지 않습니다. 소스 파일만 보세요.` };
         }
         if (READ_ONLY.includes(toolName)) return { behavior: 'allow', updatedInput: input };
 
@@ -133,14 +167,14 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     }
     if (m.type === 'result') {
       newSessionId = m.session_id || newSessionId;
-      usage = { input: m.usage?.input_tokens ?? 0, output: m.usage?.output_tokens ?? 0 };
+      usage = sdkUsage(m.usage);
       costUsd = m.total_cost_usd ?? 0;
       if (m.subtype === 'success' && !m.is_error) text = m.result;
       else throw new Error(m.result || (m.errors || []).join(', ') || m.subtype);
     }
   }
 
-  return { text, usage, provider, sessionId: newSessionId, costUsd };
+  return { text, usage, provider, model: agent.model, sessionId: newSessionId, costUsd };
 }
 
-module.exports = { runInProject, isInside };
+module.exports = { runInProject, isInside, touchesIgnored, IGNORED_DIRS };

@@ -72,17 +72,32 @@ npm run dev              # 개발 모드: 프로그램 창이 뜨고, 코드 고
 - 답변 속 전문용어에는 점선 밑줄이 생기고, 마우스를 올리면 뜻이 보인다.
 - 부서·직원·용어는 `문서/MyAICompany/departments.json`에 저장된다 (직접 고쳐도 된다).
 
+## 💰 토큰 비용 절약
+
+| 기능 | 설명 |
+|---|---|
+| 직원별 모델 | 문서·교육·사업팀은 Haiku(가장 저렴), 나머지는 Sonnet. 채팅 위나 💰 현황판에서 바꿀 수 있다 |
+| 자동 프롬프트 캐싱 | API 키 방식에서 시스템 프롬프트·이전 대화를 캐시 (`cache_control`). 계정 방식은 Agent SDK가 자동 캐싱 |
+| 답변 길이 제한 | `max_tokens` 1024 + "핵심 위주로 10줄 이내" 규칙 |
+| 대화 기록 축소 | 일반 대화는 최근 10개 메시지만 전송 |
+| 프로젝트 작업 낭비 차단 | `node_modules`, `.git`, `dist` 등 읽기 차단(hook), `maxTurns` 20, 새 프로젝트에 `.gitignore` 자동 생성 |
+| 💰 인건비 현황판 | 이번 달 API 비용, 캐시로 아낀 금액, 직원별 사용량, **월 예산 한도** (넘으면 API 키 방식 직원 정지) |
+
+사용량은 `문서/MyAICompany/usage.json`에 기록되고, 가격표는 `src/pricing.js`에 있다.
+
 ## 구조
 
 ```
 electron/
 ├── main.js        # 프로그램 창, 파일·AI 같은 PC 권한 작업 (IPC)
+├── usage.js       # 인건비 기록, 월 예산
 ├── work.js        # 프로젝트 폴더 작업 + 결재 요청
 ├── settings.js    # 환경변수 읽기, 키 암호화 저장, Claude 계정 로그인
 └── preload.js     # 화면에 허락한 기능만 window.company 로 공개
 renderer/          # 화면 (React + Vite)
 └── src/App.jsx    # 프로젝트 | 사무실 | 채팅 3단 화면
 src/
+├── pricing.js     # 모델 가격표, 비용 계산
 ├── departments.js # 부서 기본값 (임무, 팀장, 전문용어)
 ├── agents.js      # 부서 정보로 직원과 시스템 프롬프트 생성
 ├── llm/index.js   # LLM 어댑터 (claude / openai / mock)

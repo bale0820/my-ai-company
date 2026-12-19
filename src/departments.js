@@ -1,5 +1,6 @@
 // 회사 부서 기본값. 처음 실행할 때 문서/MyAICompany/departments.json 으로 복사되고,
 // 그 뒤로는 그 파일을 고치면 부서·직원·용어집이 바뀐다.
+// model: 직원별 모델. 설명·글쓰기 위주 부서는 저렴한 Haiku, 판단·코드가 필요한 부서는 Sonnet
 
 const DEFAULT_DEPARTMENTS = [
   {
@@ -7,7 +8,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '기획팀',
     icon: '📋',
     mission: '아이디어를 요구사항과 작업 목록으로 바꾸고, 우선순위와 일정을 정한다.',
-    members: [{ id: 'pm', name: '박기획', title: '기획팀장', role: '프로덕트 매니저(PM)' }],
+    members: [{ id: 'pm', name: '박기획', title: '기획팀장', role: '프로덕트 매니저(PM)', model: 'claude-sonnet-5-5' }],
     glossary: [
       { term: '요구사항', meaning: '프로그램이 "무엇을" 해야 하는지 정리한 목록 (Requirement)' },
       { term: 'PRD', meaning: 'Product Requirements Document. 만들 제품의 목적, 기능, 범위를 적은 기획 문서' },
@@ -25,7 +26,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '개발팀',
     icon: '💻',
     mission: '설계에 맞춰 코드를 작성하고, 서버·API·데이터베이스를 만든다.',
-    members: [{ id: 'dev', name: '김개발', title: '개발팀장', role: '백엔드 개발자 (Node.js/Express)' }],
+    members: [{ id: 'dev', name: '김개발', title: '개발팀장', role: '백엔드 개발자 (Node.js/Express)', model: 'claude-sonnet-5-5' }],
     glossary: [
       { term: 'API', meaning: '프로그램끼리 정해진 방식으로 요청과 응답을 주고받는 창구' },
       { term: '엔드포인트', meaning: 'API의 개별 주소. 예: GET /users' },
@@ -43,7 +44,7 @@ const DEFAULT_DEPARTMENTS = [
     name: 'QA팀',
     icon: '🧪',
     mission: '프로그램이 제대로 동작하는지 테스트하고, 버그를 찾아 재현 방법과 함께 보고한다.',
-    members: [{ id: 'qa', name: '최테스트', title: 'QA팀장', role: 'QA 엔지니어' }],
+    members: [{ id: 'qa', name: '최테스트', title: 'QA팀장', role: 'QA 엔지니어', model: 'claude-sonnet-5-5' }],
     glossary: [
       { term: '테스트 케이스', meaning: '입력, 실행 절차, 기대 결과를 정해 둔 하나의 검사 항목' },
       { term: '단위 테스트', meaning: '함수 하나처럼 가장 작은 단위를 따로 검사하는 테스트 (Unit Test)' },
@@ -61,7 +62,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '디자인팀',
     icon: '🎨',
     mission: '화면 구성과 사용 흐름을 설계하고, 보기 좋고 쓰기 쉬운 UI를 만든다.',
-    members: [{ id: 'designer', name: '한디자인', title: '디자인팀장', role: 'UI/UX 디자이너' }],
+    members: [{ id: 'designer', name: '한디자인', title: '디자인팀장', role: 'UI/UX 디자이너', model: 'claude-sonnet-5-5' }],
     glossary: [
       { term: 'UI', meaning: 'User Interface. 버튼, 화면 배치처럼 눈에 보이는 부분' },
       { term: 'UX', meaning: 'User Experience. 사용자가 느끼는 편리함과 흐름 전체' },
@@ -78,7 +79,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '문서팀',
     icon: '📝',
     mission: '사용 설명서, README, 변경 이력처럼 사람이 읽을 문서를 만든다.',
-    members: [{ id: 'writer', name: '정문서', title: '문서팀장', role: '테크니컬 라이터' }],
+    members: [{ id: 'writer', name: '정문서', title: '문서팀장', role: '테크니컬 라이터', model: 'claude-haiku-5-5' }],
     glossary: [
       { term: 'README', meaning: '프로젝트를 처음 보는 사람이 가장 먼저 읽는 소개·사용법 문서' },
       { term: 'CHANGELOG', meaning: '버전마다 무엇이 바뀌었는지 기록한 변경 이력' },
@@ -94,7 +95,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '교육팀',
     icon: '📚',
     mission: '공부할 내용을 교재로 만들고, 문제를 내고, 시험 대비를 돕는다.',
-    members: [{ id: 'teacher', name: '오선생', title: '교육팀장', role: '공부 선생님 (IT·공무원 시험)' }],
+    members: [{ id: 'teacher', name: '오선생', title: '교육팀장', role: '공부 선생님 (IT·공무원 시험)', model: 'claude-haiku-5-5' }],
     glossary: [
       { term: '학습 목표', meaning: '이번 공부가 끝나면 할 수 있어야 하는 것' },
       { term: '커리큘럼', meaning: '배울 내용을 순서대로 짜 놓은 전체 과정' },
@@ -110,7 +111,7 @@ const DEFAULT_DEPARTMENTS = [
     name: '사업팀',
     icon: '💰',
     mission: '무엇을 누구에게 얼마에 팔지 정하고, 홍보와 판매 전략을 세운다.',
-    members: [{ id: 'biz', name: '강사업', title: '사업팀장', role: '사업 개발·마케팅' }],
+    members: [{ id: 'biz', name: '강사업', title: '사업팀장', role: '사업 개발·마케팅', model: 'claude-haiku-5-5' }],
     glossary: [
       { term: 'BM', meaning: 'Business Model. 무엇으로 돈을 버는지에 대한 구조' },
       { term: '페르소나', meaning: '우리 제품을 쓸 대표 고객을 한 사람처럼 구체적으로 그린 것' },

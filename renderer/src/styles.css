@@ -174,3 +174,35 @@ button, input { font: inherit; }
 .term-form input { padding: 6px 8px; border-radius: 6px; border: 1px solid #333842; background: #0f1114; color: inherit; font-size: 12px; }
 .term-form button { border: 0; border-radius: 6px; background: #3b82f6; color: #fff; padding: 0 10px; cursor: pointer; }
 .msg .term { border-bottom: 1px dashed #60a5fa; color: #bfdbfe; cursor: help; }
+
+/* ── 인건비 / 모델 ─────────────────── */
+.cost-btn {
+  margin-left: auto; background: #14532d; color: #bbf7d0; border: 1px solid #166534;
+  border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px;
+}
+.inbox ~ .cost-btn { margin-left: 8px; }
+.cost-btn + .settings-btn { margin-left: 8px; }
+.desk .model-tag { font-size: 10px; color: #6b6f78; margin-top: 2px; }
+.model-select {
+  background: #22262d; color: #b9bdc6; border: 1px solid #333842; border-radius: 6px;
+  font-size: 11px; padding: 2px 4px;
+}
+.glossary-btn { margin-left: 0; }
+.chat h2 .model-select { margin-left: auto; }
+.modal.wide { width: min(860px, 94vw); }
+.stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+.stat { background: #14161a; border: 1px solid #2a2e36; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.stat span { font-size: 11px; color: #8b8f98; }
+.stat b { font-size: 20px; }
+.stat small { font-size: 11px; color: #6b6f78; }
+.stat.good b { color: #6ee7b7; }
+.prefix { align-self: center; color: #8b8f98; }
+.bar { height: 6px; background: #22262d; border-radius: 3px; margin-top: 10px; overflow: hidden; }
+.bar .fill { height: 100%; background: #3b82f6; }
+.bar .fill.warn { background: #f59e0b; }
+.usage-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.usage-table th, .usage-table td { text-align: left; padding: 6px; border-bottom: 1px solid #2a2e36; }
+.usage-table th { color: #8b8f98; font-weight: 500; }
+.usage-table select { background: #14161a; color: inherit; border: 1px solid #333842; border-radius: 4px; font-size: 12px; }
+.chat h2 { flex-wrap: wrap; row-gap: 6px; }
+.chat h2 .where, .glossary-btn, .model-select { white-space: nowrap; }

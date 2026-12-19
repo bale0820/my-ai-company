@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import Settings from './Settings.jsx';
 import ApprovalCard from './ApprovalCard.jsx';
 import Glossary, { Highlight } from './Glossary.jsx';
+import UsageModal from './UsageModal.jsx';
 
 const AVATAR = { planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
 
@@ -29,6 +30,9 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [departments, setDepartments] = useState([]);
   const [showGlossary, setShowGlossary] = useState(false);
+  const [showUsage, setShowUsage] = useState(false);
+  const [models, setModels] = useState([]);
+  const [monthCost, setMonthCost] = useState(null);
   const chatEnd = useRef(null);
   const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
@@ -44,6 +48,8 @@ export default function App() {
       setProjects(await api.projects.list());
       setApprovals(await api.approvals.list());
       setDepartments(await api.departments.list());
+      setModels(await api.models.list());
+      refreshCost();
       const list = await api.agents.list();
       setAgents(list);
       if (list[0]) open(list[0], null);
@@ -68,6 +74,16 @@ export default function App() {
   useEffect(() => {
     chatEnd.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, approvals]);
+
+  async function refreshCost() {
+    const u = await api.usage.summary();
+    setMonthCost(u.apiCostUsd);
+  }
+
+  async function changeModel(agentId, model) {
+    await api.agents.setModel(agentId, model);
+    await refreshAgents();
+  }
 
   async function refreshAgents() {
     const list = await api.agents.list();
@@ -113,7 +129,7 @@ export default function App() {
         entry = await api.agents.work(agentId, projectName, text); // 프로젝트 폴더에서 실제 작업
       } else {
         const r = await api.agents.chat(agentId, text); // 일반 대화
-        entry = { role: 'assistant', content: r.text, meta: `${r.provider} · ${r.usage.input}/${r.usage.output} 토큰` };
+        entry = { role: 'assistant', content: r.text, meta: r.meta };
       }
       if (view.current.agentId === agentId && (view.current.projectName || '') === (projectName || '')) {
         setMessages((m) => [...m, entry]);
@@ -122,6 +138,7 @@ export default function App() {
       setMessages((m) => [...m, { role: 'assistant', content: '⚠️ ' + cleanError(err) }]);
     } finally {
       setBusyKeys((b) => b.filter((x) => x !== k));
+      refreshCost();
     }
   }
 
@@ -152,8 +169,12 @@ export default function App() {
         <strong>{info?.name ?? '...'}</strong>
         <span className="sub">CEO 집무실</span>
         {approvals.length > 0 && <span className="inbox">📥 결재 대기 {approvals.length}</span>}
+        <button className="cost-btn" onClick={() => setShowUsage(true)} title="인건비 현황">
+          💰 이번 달 ${(monthCost || 0).toFixed(2)}
+        </button>
         <button className="settings-btn" onClick={() => setShowSettings(true)}>⚙️ 설정</button>
       </header>
+      {showUsage && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setShowUsage(false); refreshCost(); }} />}
       {showSettings && <Settings onClose={() => setShowSettings(false)} onChanged={refreshAgents} />}
 
       <div className="body">
@@ -212,6 +233,7 @@ export default function App() {
                           <div className="name">{a.name}</div>
                           <div className="role">{a.title}</div>
                           <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
+                          <div className="model-tag">{a.modelLabel}</div>
                           <div className={'status' + (waiting ? ' waiting' : working ? ' working' : '')}>
                             {waiting ? '✋ 결재 대기' : working ? '작업 중...' : '대기 중'}
                           </div>
@@ -229,6 +251,11 @@ export default function App() {
           <h2>
             {dept ? `${dept.icon} ${dept.name}` : '💬'} · {current ? `${current.name} ${current.title || ''}` : '직원을 선택하세요'}
             <span className="where">{project ? `📂 ${project.name}` : '일반 대화'}</span>
+            {current && models.length > 0 && (
+              <select className="model-select" value={current.model} onChange={(e) => changeModel(current.id, e.target.value)} title="이 직원이 쓸 모델">
+                {models.map((m) => <option key={m.id} value={m.id}>{m.label} {m.tier}</option>)}
+              </select>
+            )}
             {dept && (
               <button className={'glossary-btn' + (showGlossary ? ' on' : '')} onClick={() => setShowGlossary((s) => !s)}>
                 📖 용어집

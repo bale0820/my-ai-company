@@ -98,11 +98,13 @@ function fieldStatus() {
 
 // ── 일반 설정 ──────────────────────────────────────────────────────
 function getSettings() {
-  return { claudeAuth: 'auto', ...readJson(settingsFile(), {}) };
+  return { claudeAuth: 'auto', monthlyBudgetUsd: 0, ...readJson(settingsFile(), {}) };
 }
 function setSettings(patch) {
   const next = { ...getSettings(), ...patch };
   if (!['auto', 'apikey', 'subscription'].includes(next.claudeAuth)) throw new Error('잘못된 연결 방식');
+  // 월 예산 (USD). 0이면 한도 없음
+  next.monthlyBudgetUsd = Math.max(0, Number(next.monthlyBudgetUsd) || 0);
   writeJson(settingsFile(), next);
   applyToProcessEnv();
   return next;

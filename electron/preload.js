@@ -16,7 +16,14 @@ contextBridge.exposeInMainWorld('company', {
     chat: (agentId, message) => ipcRenderer.invoke('agents:chat', { agentId, message }),
     work: (agentId, projectName, message) => ipcRenderer.invoke('agents:work', { agentId, projectName, message }),
     stop: (agentId, projectName) => ipcRenderer.invoke('agents:stop', { agentId, projectName }),
+    setModel: (agentId, model) => ipcRenderer.invoke('agents:setModel', { agentId, model }),
     onEvent: (cb) => on('agents:event', cb),
+  },
+  usage: {
+    summary: () => ipcRenderer.invoke('usage:summary'),
+  },
+  models: {
+    list: () => ipcRenderer.invoke('models:list'),
   },
   departments: {
     list: () => ipcRenderer.invoke('departments:list'),
