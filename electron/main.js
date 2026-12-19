@@ -21,7 +21,20 @@ fs.mkdirSync(PROJECTS_DIR, { recursive: true });
 const DEPARTMENTS_FILE = path.join(COMPANY_DIR, 'departments.json');
 function loadDepartments() {
   try {
-    setDepartments(JSON.parse(fs.readFileSync(DEPARTMENTS_FILE, 'utf8')));
+    const list = JSON.parse(fs.readFileSync(DEPARTMENTS_FILE, 'utf8'));
+    // 예전 버전 파일 업그레이드: 모델이 비어 있는 직원은 기본 모델(문서·교육·사업 = Haiku)로 채운다
+    const defaults = new Map(DEFAULT_DEPARTMENTS.flatMap((d) => d.members.map((m) => [m.id, m.model])));
+    let changed = false;
+    for (const d of list) {
+      for (const m of d.members || []) {
+        if (!m.model && defaults.get(m.id)) {
+          m.model = defaults.get(m.id);
+          changed = true;
+        }
+      }
+    }
+    setDepartments(list);
+    if (changed) saveDepartments();
   } catch {
     setDepartments(JSON.parse(JSON.stringify(DEFAULT_DEPARTMENTS)));
     saveDepartments();
