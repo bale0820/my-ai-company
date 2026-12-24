@@ -154,8 +154,19 @@ function claudeCandidates() {
   } catch {
     /* 모듈 경로로 못 찾으면 아래 고정 경로로 */
   }
+  // 설치 버전에서는 SDK 폴더 안쪽(node_modules/@anthropic-ai/claude-agent-sdk/node_modules/...)에 들어가기도 한다
+  try {
+    const sdkDir = path.dirname(require.resolve('@anthropic-ai/claude-agent-sdk/package.json'));
+    const nested = require('module').createRequire(path.join(sdkDir, 'package.json'));
+    const dir = path.dirname(nested.resolve(`${pkgName}/package.json`));
+    out.push(path.join(dir, exeName).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`));
+  } catch {
+    /* SDK 기준으로도 못 찾으면 고정 경로로 */
+  }
   if (process.resourcesPath) {
-    out.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', ...pkgName.split('/'), exeName));
+    const base = path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules');
+    out.push(path.join(base, ...pkgName.split('/'), exeName));
+    out.push(path.join(base, '@anthropic-ai', 'claude-agent-sdk', 'node_modules', ...pkgName.split('/'), exeName));
   }
   const home = require('os').homedir();
   out.push(path.join(home, '.local', 'bin', exeName)); // Claude Code 공식 설치 위치
