@@ -140,16 +140,32 @@ function setSettings(patch) {
 }
 
 // ── 3. Claude 계정 로그인 (Claude Agent SDK에 들어 있는 claude 프로그램 사용) ──
-function claudeExe() {
+// Claude 실행 파일 찾기: 여러 후보 위치를 차례로 확인한다
+// ① 앱에 들어 있는 것 (app.asar.unpacked) ② node_modules (개발 모드) ③ PC에 설치된 Claude Code
+let lastSearched = [];
+function claudeCandidates() {
+  const exeName = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const pkgName = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}`;
+  const out = [];
   try {
-    const pkg = `@anthropic-ai/claude-agent-sdk-${process.platform}-${process.arch}/package.json`;
-    const dir = path.dirname(require.resolve(pkg));
-    const exe = path.join(dir, process.platform === 'win32' ? 'claude.exe' : 'claude');
-    // 설치 버전에서는 실행 파일이 app.asar 밖(app.asar.unpacked)에 있어야 실행 가능
-    return exe.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+    const dir = path.dirname(require.resolve(`${pkgName}/package.json`));
+    out.push(path.join(dir, exeName).replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`));
+    out.push(path.join(dir, exeName));
   } catch {
-    return null;
+    /* 모듈 경로로 못 찾으면 아래 고정 경로로 */
   }
+  if (process.resourcesPath) {
+    out.push(path.join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', ...pkgName.split('/'), exeName));
+  }
+  const home = require('os').homedir();
+  out.push(path.join(home, '.local', 'bin', exeName)); // Claude Code 공식 설치 위치
+  if (process.platform === 'win32' && process.env.APPDATA) out.push(path.join(process.env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code', 'bin', exeName));
+  return [...new Set(out)];
+}
+function claudeExe() {
+  lastSearched = claudeCandidates();
+  // asar 안의 경로는 Electron이 "있다"고 답하지만 실행은 안 되므로 제외
+  return lastSearched.find((p) => !p.includes(`app.asar${path.sep}`) && fs.existsSync(p)) || null;
 }
 
 function envWithoutKey() {
@@ -163,7 +179,12 @@ function claudeAuthStatus() {
     const exe = claudeExe();
     if (!exe || !fs.existsSync(exe)) {
       process.env.MYCO_CLAUDE_LOGGED_IN = '0';
-      return resolve({ available: false, loggedIn: false, error: 'Claude 실행 파일을 찾지 못했어요' });
+      return resolve({
+        available: false,
+        loggedIn: false,
+        error: 'Claude 실행 파일을 찾지 못했어요',
+        searched: lastSearched, // 화면에 찾아본 위치를 보여줘서 원인 파악을 돕는다
+      });
     }
     process.env.MYCO_CLAUDE_EXE = exe;
     execFile(exe, ['auth', 'status', '--json'], { env: envWithoutKey(), timeout: 20000, windowsHide: true }, (err, stdout) => {

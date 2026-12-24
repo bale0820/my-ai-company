@@ -154,7 +154,15 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
           <h3>Claude 계정</h3>
           <div className="card">
             {!claude.available ? (
-              <p className="muted">⚠️ {claude.error}</p>
+              <>
+                <p className="muted">⚠️ {claude.error}</p>
+                {claude.searched?.length > 0 && (
+                  <details className="hint">
+                    <summary>찾아본 위치 (문제 해결용)</summary>
+                    {claude.searched.map((p) => <div key={p} className="preview url">{p}</div>)}
+                  </details>
+                )}
+              </>
             ) : claude.loggedIn ? (
               <p>
                 ✅ 로그인됨 {claude.email && <b>{claude.email}</b>}{' '}

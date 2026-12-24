@@ -26,6 +26,24 @@ jobs:
 
       - run: npm run dist
 
+      # 설치 파일에 Claude 실행 파일이 제대로 들어갔는지 확인 (없으면 빌드 실패)
+      - name: Verify bundled Claude binary
+        shell: pwsh
+        run: |
+          $root = "release/win-unpacked/resources"
+          $exe = Get-ChildItem -Path $root -Recurse -Filter claude.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($exe) {
+            $rel = $exe.FullName.Substring((Resolve-Path $root).Path.Length)
+            $mb = [math]::Round($exe.Length / 1MB)
+            echo "::notice title=claude.exe::found at resources$rel ($mb MB)"
+          } else {
+            $sdk = Get-ChildItem -Path $root -Recurse -Directory -Filter "claude-agent-sdk*" -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring((Resolve-Path $root).Path.Length) }
+            echo "::error title=claude.exe missing::sdk dirs: $($sdk -join ', ')"
+            exit 1
+          }
+          $asar = Get-ChildItem "$root/app.asar" | Select-Object -ExpandProperty Length
+          echo "::notice title=app.asar::$([math]::Round($asar / 1MB)) MB"
+
       - uses: actions/upload-artifact@v4
         with:
           name: MyAICompany-windows
