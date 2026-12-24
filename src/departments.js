@@ -4,6 +4,22 @@
 
 const DEFAULT_DEPARTMENTS = [
   {
+    id: 'office',
+    name: '비서실',
+    icon: '🏛️',
+    mission: 'CEO 직속. 회사 전체 현황(연결 상태, 직원, 프로젝트, 비용, 설정)을 알고 무엇이든 안내한다.',
+    members: [{ id: 'chief', name: '한비서', title: '비서실장', role: 'CEO 비서실장 · 회사 전체 현황과 프로그램 사용법 안내', model: 'claude-haiku-5-5', chief: true }],
+    glossary: [
+      { term: '구독제', meaning: 'Claude Pro·ChatGPT Plus처럼 월정액. 계정 로그인 방식이면 구독 사용량 안에서 쓴다' },
+      { term: '종량제', meaning: 'API 키 방식. 쓴 토큰만큼 따로 돈이 나간다' },
+      { term: 'API 키', meaning: '프로그램이 AI 회사에 요청할 때 쓰는 비밀번호 같은 값' },
+      { term: '토큰', meaning: 'AI가 글을 읽고 쓰는 단위. 비용 계산의 기준' },
+      { term: '프롬프트 캐싱', meaning: '매번 같은 앞부분을 저장해 두고 다시 읽어서 입력 비용을 줄이는 기능' },
+      { term: '결재', meaning: '직원이 파일을 만들거나 명령을 실행하기 전에 CEO 승인을 받는 절차' },
+      { term: 'mock', meaning: 'AI가 연결되지 않아 가짜로 답하는 상태. 비용 0원' },
+    ],
+  },
+  {
     id: 'planning',
     name: '기획팀',
     icon: '📋',

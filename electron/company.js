@@ -67,6 +67,13 @@ function loadDepartments() {
   // 예전 버전 파일 업그레이드: 모델이 비어 있는 직원은 기본 모델로 채운다
   const defaults = new Map(DEFAULT_DEPARTMENTS.flatMap((d) => d.members.map((m) => [m.id, m.model])));
   let changed = false;
+  // 예전 버전 파일 업그레이드: 새로 생긴 부서(비서실 등)를 추가한다
+  for (const def of DEFAULT_DEPARTMENTS) {
+    if (!list.some((d) => d.id === def.id) && def.id === 'office') {
+      list.unshift(JSON.parse(JSON.stringify(def)));
+      changed = true;
+    }
+  }
   for (const d of list) for (const m of d.members || []) {
     if (!m.model && defaults.get(m.id)) { m.model = defaults.get(m.id); changed = true; }
   }
@@ -334,6 +341,76 @@ function stop(agentId, projectName) {
   return true;
 }
 
+// ── 비서실장용 회사 현황 ─────────────────────────────────────────
+const CONNECTION_LABEL = {
+  'claude-account': 'Claude 구독(계정 로그인) — 구독 사용량에서 차감, 추가 요금 없음',
+  claude: 'Claude API 키 — 종량제(쓴 만큼 과금)',
+  'openai-account': 'ChatGPT 구독(계정 로그인) — 구독 사용량에서 차감',
+  openai: 'OpenAI API 키 — 종량제(쓴 만큼 과금)',
+  mock: '연결 안 됨(mock) — 가짜 답변, 비용 0원',
+};
+const AUTH_MODE = { auto: '자동', subscription: '구독(계정)만', apikey: 'API 키만' };
+
+function isChief(agent) {
+  return !!findMember(agent.id)?.member.chief;
+}
+
+// 지금 이 순간의 회사 상태를 글로 정리 (API 키 값 같은 비밀은 절대 넣지 않는다)
+function companySnapshot() {
+  const s = getSettings();
+  const u = usage.summary();
+  const lines = [];
+  lines.push(`[연결 상태]`);
+  lines.push(`- Claude: 연결 방식 설정 "${AUTH_MODE[s.claudeAuth] || s.claudeAuth}", 계정 로그인 ${process.env.MYCO_CLAUDE_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.ANTHROPIC_API_KEY ? '있음' : '없음'}`);
+  lines.push(`- GPT: 연결 방식 설정 "${AUTH_MODE[s.openaiAuth] || s.openaiAuth}", GPT 엔진 ${process.env.MYCO_CODEX_EXE ? '설치됨' : '미설치'}, ChatGPT 로그인 ${process.env.MYCO_OPENAI_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.OPENAI_API_KEY ? '있음' : '없음'}`);
+  lines.push(`\n[직원 ${agents.length}명 · 실제 연결]`);
+  for (const d of getDepartments()) {
+    for (const m of d.members || []) {
+      const a = findAgent(m.id);
+      if (!a) continue;
+      const prov = resolveProvider(a.provider);
+      lines.push(`- ${d.name} ${a.name}(${a.title}) · 모델 ${modelLabel(a.model)} · ${CONNECTION_LABEL[prov] || prov}`);
+    }
+  }
+  const projects = listProjects();
+  lines.push(`\n[프로젝트 ${projects.length}개]`);
+  for (const p of projects.slice(0, 10)) {
+    const ts = tasks.filter((t) => t.project === p.name);
+    const c = (st) => ts.filter((t) => t.status === st).length;
+    lines.push(`- ${p.name}: 작업 할 일 ${c('todo')} / 진행 ${c('doing')} / 검토 ${c('review')} / 완료 ${c('done')}`);
+  }
+  const busy = busyKeys().map((k) => findAgent(k.split('::')[0])?.name).filter(Boolean);
+  lines.push(`\n[지금] 결재 대기 ${pendingApprovals.size}건, 작업 중: ${busy.length ? [...new Set(busy)].join(', ') : '없음'}`);
+  const recent = [...meetings].reverse().slice(0, 3);
+  if (recent.length) {
+    lines.push(`\n[최근 회의]`);
+    for (const m of recent) lines.push(`- ${new Date(m.createdAt).toLocaleDateString('ko-KR')} "${m.topic.slice(0, 50)}" (할 일 ${m.actions?.length || 0}개)`);
+  }
+  lines.push(`\n[이번 달 인건비 ${u.month}]`);
+  lines.push(`- API 종량제 실제 청구: $${u.apiCostUsd.toFixed(2)} (오늘 $${u.todayApiCostUsd.toFixed(2)}), 월 예산 ${Number(s.monthlyBudgetUsd) ? '$' + s.monthlyBudgetUsd : '없음'}`);
+  lines.push(`- 구독으로 쓴 양(API였다면): $${u.accountEstUsd.toFixed(2)}, 캐시로 아낀 금액: $${u.savedUsd.toFixed(2)}, 요청 ${u.requests}회`);
+  lines.push(`\n[설정] 짝꿍 리뷰 ${s.autoReview ? `켜짐(리뷰어 ${findAgent(s.reviewerId)?.name || s.reviewerId})` : '꺼짐'}, 폰 리모컨 ${s.remoteEnabled ? `켜짐(포트 ${s.remotePort})` : '꺼짐'}`);
+  return lines.join('\n');
+}
+
+const PROGRAM_MANUAL = `[프로그램 사용법 요약]
+- ⚙️ 설정: Claude 로그인/API 키, GPT 엔진 설치·ChatGPT 로그인, 연결 방식, 짝꿍 리뷰, 폰 리모컨
+- 왼쪽 📁 프로젝트: 프로젝트를 고르면 직원이 그 폴더에서 파일 작업 (쓰기·명령은 📥 결재)
+- 🏢 사무실: 부서·직원, 🧑‍💼 직원 채용(모델 선택, GPT 모델이면 GPT 직원), 책상 ✕로 퇴사
+- 📋 작업 보드: 할 일 → ▶ 실행 → 검토 → 완료
+- 🗣️ 회의실: 여러 부서 동시 의견 → 기획팀장 정리 → 작업 보드로 보내기
+- 💰 현황판: 비용, 캐시 절약, 직원별 모델, 월 예산
+- 📖 용어집: 부서 전문용어, 누르면 질문
+- 🧹: 대화 기록 지우기`;
+
+// 비서실장은 질문할 때마다 최신 회사 현황을 함께 받는다 (시스템 프롬프트는 그대로 둬서 캐싱 유지)
+function withSnapshot(messages) {
+  const copy = messages.map((m) => ({ ...m }));
+  const last = copy[copy.length - 1];
+  last.content = `[회사 현황 — 지금 이 순간, 이 정보가 정확하다]\n${companySnapshot()}\n\n${PROGRAM_MANUAL}\n\n[CEO의 질문]\n${last.content}`;
+  return copy;
+}
+
 // ── 일반 대화 ────────────────────────────────────────────────────
 async function chat(agentId, message) {
   const agent = findAgent(agentId);
@@ -349,7 +426,10 @@ async function chat(agentId, message) {
       model: agent.model,
       system: agent.system,
       // 최근 10개만 보낸다 (오래된 대화까지 매번 보내면 입력 토큰이 계속 쌓인다)
-      messages: trimHistory(getLog(key).filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, content }) => ({ role, content })), 10),
+      messages: (() => {
+        const msgs = trimHistory(getLog(key).filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, content }) => ({ role, content })), 10);
+        return isChief(agent) ? withSnapshot(msgs) : msgs;
+      })(),
       maxTokens: 1024,
     });
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage });
@@ -604,4 +684,5 @@ module.exports = {
   usageSummary, models: () => MODEL_OPTIONS,
   _parseActions: parseActions,
   _requestApproval: requestApproval, // 테스트용
+  _companySnapshot: companySnapshot,
 };

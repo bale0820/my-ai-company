@@ -102,7 +102,11 @@ handle('settings:set', (patch) => {
   company.bus.emit('agents-changed'); // 연결 방식이 바뀌면 직원 표시 갱신
   return next;
 });
-handle('claude:status', () => settings.claudeAuthStatus());
+handle('claude:status', async () => {
+  const st = await settings.claudeAuthStatus();
+  company.bus.emit('agents-changed'); // 직원 책상의 연결 표시 갱신
+  return st;
+});
 handle('claude:login', () => settings.claudeLogin());
 handle('claude:logout', () => settings.claudeLogout());
 

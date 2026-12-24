@@ -8,7 +8,7 @@ import TaskBoard from './TaskBoard.jsx';
 import MeetingRoom from './MeetingRoom.jsx';
 import { cleanError } from './util.js';
 
-export const AVATAR = { planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
+export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
 
 const api = window.company;
 
@@ -69,7 +69,10 @@ export default function App() {
       api.on('agent-event', ({ agentId, projectName, entry }) => {
         const v = view.current;
         if (v.agentId === agentId && (v.projectName || '') === (projectName || '')) setMessages((m) => [...m, entry]);
-        if (entry.role === 'assistant' || entry.role === 'review') refreshCost();
+        if (entry.role === 'assistant' || entry.role === 'review') {
+          refreshCost();
+          refreshAgents(); // 실제로 쓴 연결(구독/API/mock)이 책상 표시와 어긋나지 않게
+        }
       }),
       api.on('approval-request', (req) => setApprovals((a) => [...a, req])),
       api.on('approval-resolved', ({ id }) => setApprovals((a) => a.filter((x) => x.id !== id))),
@@ -80,7 +83,12 @@ export default function App() {
       }),
       api.on('projects-changed', async () => setProjects(await api.projects.list())),
     ];
-    return () => offs.forEach((off) => off());
+    const onFocus = () => refreshAgents(); // 창으로 돌아오면 연결 상태 다시 읽기
+    window.addEventListener('focus', onFocus);
+    return () => {
+      offs.forEach((off) => off());
+      window.removeEventListener('focus', onFocus);
+    };
   }, []);
 
   // 중괄호 필수: 최신 브라우저는 scrollIntoView가 Promise를 돌려줘서, 그대로 return하면 React가 정리 함수로 착각한다
