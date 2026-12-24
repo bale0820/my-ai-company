@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-const ICON = { Write: '📝', Edit: '✏️', Bash: '⌨️' };
+const ICON = { Write: '📝', Edit: '✏️', Bash: '⌨️', Plan: '🧭' };
 
 // 결재 카드: 직원이 파일을 쓰거나 명령을 실행하기 전에 CEO 승인을 받는다
 export default function ApprovalCard({ request, onRespond }) {

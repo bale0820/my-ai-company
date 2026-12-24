@@ -96,12 +96,24 @@ npm run dev              # 개발 모드: 프로그램 창이 뜨고, 코드 고
 | 📋 작업 보드 | 프로젝트별 칸반(할 일 → 진행 중 → 검토 → 완료). ▶ 실행하면 담당 직원이 작업 |
 | 📱 폰 리모컨 | 같은 Wi-Fi에서 폰 브라우저로 결재·지시·작업 보드. QR + 비밀 토큰, 실시간(SSE) |
 
+## 🤖 GPT 직원 (v0.8)
+
+| 항목 | 내용 |
+|---|---|
+| 모델 | GPT-6 Luna, GPT-6.1 Terra, GPT-6.2 Sol, GPT-6.3 Astra (채용·모델 선택에서 고르면 GPT 직원) |
+| 연결 | **ChatGPT 계정 로그인**(Plus 이상 구독 사용량에서 차감) 또는 OpenAI API 키 |
+| 엔진 | OpenAI Codex. 500MB가 넘어서 설치 파일에 넣지 않고, ⚙️ 설정에서 한 번 내려받음 (sha512 무결성 검사) |
+| 대화·회의 | 읽기 전용 샌드박스에서 답변 |
+| 프로젝트 작업 | **계획 결재** 방식: ① 읽기 전용으로 계획 → ② CEO 승인 → ③ 프로젝트 폴더 안에서만 쓰기 가능한 샌드박스, 네트워크 차단 |
+| 교차 리뷰 | 리뷰어를 GPT 직원으로 정하면 Claude가 쓴 코드를 GPT가 검토 |
+
 ## 구조
 
 ```
 electron/
 ├── main.js        # 프로그램 창, 화면 ↔ 회사 로직 연결 (IPC)
 ├── company.js     # 회사 핵심 로직 (대화, 작업, 결재, 회의, 작업 보드, 채용) — 화면·폰 공용
+├── codex-engine.js # GPT 엔진 설치, ChatGPT 로그인
 ├── remote.js      # 📱 폰 리모컨 서버 (Express + SSE, 토큰 인증)
 ├── remote-page.html # 폰 화면
 ├── usage.js       # 인건비 기록, 월 예산
@@ -114,6 +126,7 @@ src/
 ├── pricing.js     # 모델 가격표, 비용 계산
 ├── departments.js # 부서 기본값 (임무, 팀장, 전문용어)
 ├── agents.js      # 부서 정보로 직원과 시스템 프롬프트 생성
+├── llm/codex.js   # GPT 직원 실행 (Codex SDK: 대화, 계획 결재 → 실행)
 ├── llm/index.js   # LLM 어댑터 (claude / openai / mock)
 └── server.js      # 웹 서버 버전 (폰 접속용으로 나중에 활용)
 ```

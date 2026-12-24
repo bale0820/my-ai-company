@@ -288,3 +288,4 @@ div.desk { cursor: pointer; }
 .remote p { margin: 0 0 6px; font-size: 13px; }
 .url { word-break: break-all; }
 .opinion .meta, .summary .meta { font-size: 11px; opacity: .5; margin-top: 6px; }
+.desk .conn-openai, .desk .conn-openai-account { color: #6ee7b7; }

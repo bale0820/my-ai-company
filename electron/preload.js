@@ -66,6 +66,13 @@ contextBridge.exposeInMainWorld('company', {
     login: () => call('claude:login'),
     logout: () => call('claude:logout'),
   },
+  gpt: {
+    engine: () => call('gpt:engine'),
+    install: () => call('gpt:install'),
+    status: () => call('gpt:status'),
+    login: () => call('gpt:login'),
+    logout: () => call('gpt:logout'),
+  },
   remote: {
     status: () => call('remote:status'),
     regenerateToken: () => call('remote:regenerateToken'),

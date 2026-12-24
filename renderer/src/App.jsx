@@ -16,6 +16,7 @@ const PROVIDER_LABEL = {
   claude: 'Claude · API 키',
   'claude-account': 'Claude · 계정',
   openai: 'GPT · API 키',
+  'openai-account': 'GPT · 계정',
   mock: 'mock (연결 안 됨)',
 };
 

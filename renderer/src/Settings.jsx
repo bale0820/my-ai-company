@@ -8,6 +8,11 @@ const AUTH_OPTIONS = [
   { value: 'subscription', label: 'Claude 계정', desc: '구독 사용량에서 차감' },
   { value: 'apikey', label: 'API 키', desc: '쓴 만큼 종량제 과금' },
 ];
+const GPT_AUTH_OPTIONS = [
+  { value: 'auto', label: '자동', desc: 'ChatGPT 로그인 우선, 없으면 API 키' },
+  { value: 'subscription', label: 'ChatGPT 계정', desc: '구독(Plus 이상) 사용량에서 차감' },
+  { value: 'apikey', label: 'API 키', desc: '쓴 만큼 종량제 과금' },
+];
 
 export default function Settings({ onClose, onChanged, agents = [] }) {
   const [data, setData] = useState(null);
@@ -55,6 +60,47 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
     api.remote.status().then(setRemote);
     return api.on('remote-changed', setRemote);
   }, []);
+
+  // GPT 엔진 · ChatGPT 로그인
+  const [gpt, setGpt] = useState({ engine: null, auth: null, checking: false });
+  useEffect(() => {
+    (async () => {
+      const engine = await api.gpt.engine();
+      setGpt((g) => ({ ...g, engine }));
+      if (engine.installed) setGpt((g) => ({ ...g, auth: null, checking: true }));
+      if (engine.installed) {
+        const auth = await api.gpt.status();
+        setGpt((g) => ({ ...g, auth, checking: false }));
+      }
+    })();
+    return api.on('gpt-engine', (engine) => setGpt((g) => ({ ...g, engine })));
+  }, []);
+
+  async function installGpt() {
+    try {
+      await api.gpt.install();
+      const auth = await api.gpt.status();
+      setGpt((g) => ({ ...g, auth }));
+      flash('GPT 엔진 설치 완료! 이제 ChatGPT로 로그인하세요');
+    } catch (err) {
+      flash('⚠️ ' + String(err.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, ''));
+    }
+  }
+  async function gptLogin() {
+    const r = await api.gpt.login();
+    if (r.opened) flash('로그인 창이 열렸어요. 브라우저에서 ChatGPT로 로그인한 뒤 "상태 확인"을 누르세요');
+    else flash('터미널에서 실행: ' + r.command);
+  }
+  async function gptRefresh() {
+    setGpt((g) => ({ ...g, checking: true }));
+    const auth = await api.gpt.status();
+    setGpt((g) => ({ ...g, auth, checking: false }));
+    onChanged();
+  }
+  async function gptLogout() {
+    await api.gpt.logout();
+    gptRefresh();
+  }
 
   async function patch(p) {
     const settings = await api.settings.set(p);
@@ -143,6 +189,62 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
               </button>
             ))}
           </div>
+        </section>
+
+        {/* GPT */}
+        <section>
+          <h3>🤖 GPT 직원 (ChatGPT 계정)</h3>
+          <div className="card">
+            {!gpt.engine ? (
+              <p className="muted">확인 중...</p>
+            ) : !gpt.engine.supported ? (
+              <p className="muted">⚠️ 이 컴퓨터는 GPT 엔진을 지원하지 않아요</p>
+            ) : !gpt.engine.installed ? (
+              <>
+                <p>GPT 직원을 쓰려면 <b>GPT 엔진(OpenAI Codex)</b>을 한 번 설치해야 해요. (약 170MB 다운로드)</p>
+                {gpt.engine.installing ? (
+                  <>
+                    <div className="bar"><div className="fill" style={{ width: Math.round(gpt.engine.installing.progress * 100) + '%' }} /></div>
+                    <p className="hint">설치 중... {Math.round(gpt.engine.installing.progress * 100)}%</p>
+                  </>
+                ) : (
+                  <button onClick={installGpt}>⬇️ GPT 엔진 설치</button>
+                )}
+                {gpt.engine.error && <p className="error">⚠️ {gpt.engine.error}</p>}
+              </>
+            ) : (
+              <>
+                {gpt.checking ? (
+                  <p className="muted">로그인 상태 확인 중...</p>
+                ) : gpt.auth?.loggedIn ? (
+                  <p>✅ ChatGPT로 로그인됨 <span className="badge">구독 사용</span></p>
+                ) : gpt.auth?.method === 'apikey' ? (
+                  <p className="muted">GPT 엔진에 API 키로 로그인되어 있어요. 구독으로 쓰려면 로그아웃 후 ChatGPT로 로그인하세요.</p>
+                ) : (
+                  <p className="muted">ChatGPT 로그인이 안 되어 있어요</p>
+                )}
+                <div className="row-btns">
+                  {!gpt.auth?.loggedIn && <button onClick={gptLogin}>ChatGPT로 로그인</button>}
+                  <button className="ghost" onClick={gptRefresh} disabled={gpt.checking}>상태 확인</button>
+                  {gpt.auth?.method && <button className="ghost" onClick={gptLogout}>로그아웃</button>}
+                </div>
+                <p className="hint">엔진 v{gpt.engine.version} · ChatGPT Plus 이상 구독이 필요해요 (Free·Go 제외).</p>
+              </>
+            )}
+          </div>
+          <h3 style={{ marginTop: 10 }}>GPT 연결 방식</h3>
+          <div className="seg">
+            {GPT_AUTH_OPTIONS.map((o) => (
+              <button key={o.value} className={settings.openaiAuth === o.value ? 'on' : ''} onClick={async () => { await patch({ openaiAuth: o.value }); onChanged(); }}>
+                <b>{o.label}</b>
+                <span>{o.desc}</span>
+              </button>
+            ))}
+          </div>
+          <p className="hint">
+            GPT 직원 채용: 🧑‍💼 직원 채용에서 GPT 모델을 고르면 돼요. 프로젝트 작업은 <b>계획 결재</b> 방식이에요 —
+            GPT가 먼저 계획을 세우고, 승인하면 프로젝트 폴더 안에서만 작업해요.
+          </p>
         </section>
 
         {/* 짝꿍 리뷰 */}

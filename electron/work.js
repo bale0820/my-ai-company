@@ -73,8 +73,19 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
       sessionId,
     };
   }
-  if (provider !== 'claude' && provider !== 'claude-account') {
-    throw new Error('프로젝트 작업은 지금은 Claude 직원만 할 수 있어요');
+  // 세션 ID는 "회사:ID" 형태로 저장한다 (모델을 Claude↔GPT로 바꾸면 이전 세션은 이어가지 않음)
+  const family = provider.startsWith('openai') ? 'codex' : 'claude';
+  const [savedFamily, savedId] = String(sessionId || '').includes(':') ? String(sessionId).split(/:(.*)/s) : ['claude', sessionId];
+  sessionId = savedFamily === family ? savedId || undefined : undefined;
+
+  // GPT 직원: Codex 엔진으로 (계획 결재 → 실행)
+  if (family === 'codex') {
+    if (!process.env.MYCO_CODEX_EXE && !hasDevCodex()) throw new Error('GPT 엔진이 설치되어 있지 않아요. ⚙️ 설정 → GPT 엔진 설치를 먼저 해 주세요.');
+    const r = await require('../src/llm/codex').runInProject({
+      agent, project, message, threadId: sessionId, onEvent, requestApproval, abortController, readOnly, extraSystem,
+      useApiKey: provider === 'openai',
+    });
+    return { text: r.text, usage: r.usage, provider, model: agent.model, sessionId: r.threadId ? `codex:${r.threadId}` : undefined, costUsd: 0, changedFiles: r.changedFiles };
   }
 
   const { query } = await import('@anthropic-ai/claude-agent-sdk');
@@ -179,7 +190,17 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     }
   }
 
-  return { text, usage, provider, model: agent.model, sessionId: newSessionId, costUsd, changedFiles: [...changedFiles] };
+  return { text, usage, provider, model: agent.model, sessionId: newSessionId ? `claude:${newSessionId}` : undefined, costUsd, changedFiles: [...changedFiles] };
+}
+
+// 개발 모드에서는 node_modules 안의 Codex 엔진을 쓸 수 있다
+function hasDevCodex() {
+  try {
+    require.resolve(`@openai/codex-${process.platform}-${process.arch}/package.json`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 module.exports = { runInProject, isInside, touchesIgnored, IGNORED_DIRS };

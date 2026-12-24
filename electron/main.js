@@ -5,6 +5,7 @@ const path = require('path');
 const company = require('./company');
 const settings = require('./settings');
 const remote = require('./remote');
+const codexEngine = require('./codex-engine');
 
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
 
@@ -98,11 +99,26 @@ handle('settings:saveValue', ({ name, value }) => {
 handle('settings:set', (patch) => {
   const next = settings.setSettings(patch);
   syncRemote();
+  company.bus.emit('agents-changed'); // 연결 방식이 바뀌면 직원 표시 갱신
   return next;
 });
 handle('claude:status', () => settings.claudeAuthStatus());
 handle('claude:login', () => settings.claudeLogin());
 handle('claude:logout', () => settings.claudeLogout());
+
+// GPT 엔진 (Codex) · ChatGPT 로그인
+handle('gpt:engine', () => codexEngine.engineStatus());
+handle('gpt:install', () => codexEngine.installEngine((st) => broadcast('company:gpt-engine', st)).then(async (st) => {
+  await codexEngine.authStatus();
+  return st;
+}));
+handle('gpt:status', async () => {
+  const st = await codexEngine.authStatus();
+  broadcast('company:agents-changed'); // 직원 연결 표시 갱신
+  return st;
+});
+handle('gpt:login', () => codexEngine.login());
+handle('gpt:logout', () => codexEngine.logout());
 
 // 폰 리모컨
 handle('remote:status', () => remote.status());
@@ -127,7 +143,10 @@ async function syncRemote() {
 app.whenReady().then(async () => {
   settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
-  await settings.claudeAuthStatus(); // Claude 계정 로그인 여부 확인
+  codexEngine.init(app.getPath('userData'));
+  codexEngine.publish(); // GPT 엔진 위치 알리기
+  process.env.MYCO_GPT_SCRATCH = path.join(app.getPath('userData'), 'gpt-chat');
+  await Promise.all([settings.claudeAuthStatus(), codexEngine.authStatus()]); // Claude · ChatGPT 로그인 여부 확인
   createWindow();
   syncRemote();
 });

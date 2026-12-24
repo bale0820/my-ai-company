@@ -4,14 +4,28 @@ const PRICES = {
   'claude-opus-5-5': { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-sonnet-5-5': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'claude-haiku-5-5': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 }, // 10만 토큰 이하 프롬프트 기준
+  // OpenAI (2026-12 가격표, 27.2만 토큰 이하 Standard 기준. cacheWrite는 30분 캐시)
+  'gpt-6.3-astra': { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 },
+  'gpt-6.2-sol': { input: 2, output: 10, cacheRead: 0.1, cacheWrite: 2.5 },
+  'gpt-6.1-terra': { input: 1, output: 5, cacheRead: 0.05, cacheWrite: 1.25 },
+  'gpt-6-luna': { input: 0.1, output: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
 };
 
 // 화면에서 고를 수 있는 모델
 const MODEL_OPTIONS = [
-  { id: 'claude-haiku-5-5', label: 'Haiku 5.5', tier: '$', desc: '가장 저렴 · 설명, 문서, 상담' },
-  { id: 'claude-sonnet-5-5', label: 'Sonnet 5.5', tier: '$$', desc: '균형 · 기획, 코드' },
-  { id: 'claude-opus-5-5', label: 'Opus 5.5', tier: '$$$', desc: '최고 성능 · 어려운 설계' },
+  { id: 'claude-haiku-5-5', provider: 'claude', label: 'Claude Haiku 5.5', tier: '$', desc: '가장 저렴 · 설명, 문서, 상담' },
+  { id: 'claude-sonnet-5-5', provider: 'claude', label: 'Claude Sonnet 5.5', tier: '$$', desc: '균형 · 기획, 코드' },
+  { id: 'claude-opus-5-5', provider: 'claude', label: 'Claude Opus 5.5', tier: '$$$', desc: '최고 성능 · 어려운 설계' },
+  { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', tier: '$', desc: '가장 저렴 · 간단한 질문' },
+  { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', tier: '$', desc: '저렴 · 일상 업무' },
+  { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', tier: '$$', desc: '균형 · 코드, 리뷰' },
+  { id: 'gpt-6.3-astra', provider: 'openai', label: 'GPT-6.3 Astra', tier: '$$$$', desc: 'OpenAI 최고 성능 · 어려운 작업' },
 ];
+
+// 모델 이름으로 어느 회사 모델인지 판단
+function providerOf(model) {
+  return String(model || '').startsWith('gpt') ? 'openai' : 'claude';
+}
 
 /**
  * 사용량으로 비용 계산
@@ -35,4 +49,4 @@ function modelLabel(id) {
   return MODEL_OPTIONS.find((m) => m.id === id)?.label || id;
 }
 
-module.exports = { PRICES, MODEL_OPTIONS, estimateCost, modelLabel };
+module.exports = { PRICES, MODEL_OPTIONS, estimateCost, modelLabel, providerOf };

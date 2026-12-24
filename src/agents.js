@@ -1,6 +1,7 @@
 // 직원 명단: 부서(departments) 정보로부터 만들어진다.
 // 직원마다 부서의 임무와 전문용어를 아는 시스템 프롬프트를 갖는다.
 const { DEFAULT_DEPARTMENTS } = require('./departments');
+const { providerOf } = require('./pricing');
 
 const agents = []; // 다른 파일이 같은 배열을 계속 참조하도록 내용만 바꾼다
 let departments = [];
@@ -32,7 +33,10 @@ function setDepartments(list) {
         title: m.title,
         role: m.role,
         departmentId: dept.id,
-        provider: m.provider || 'claude',
+        // 회사(Claude/GPT)는 모델 이름으로 정해진다
+        get provider() {
+          return providerOf(m.model || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+        },
         // getter: 설정 화면에서 모델을 바꾸면 재시작 없이 바로 반영
         get model() {
           return m.model || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';

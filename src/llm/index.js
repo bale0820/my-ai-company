@@ -80,11 +80,16 @@ const providers = {
     };
   },
 
+  // GPT (ChatGPT 구독 로그인): Codex 엔진으로 대화
+  async 'openai-account'({ model, system, messages }) {
+    return require('./codex').chat({ model, system, messages, useApiKey: false });
+  },
+
   // 테스트용 가짜 직원: API 키 없이도 흐름을 확인할 수 있다 (비용 0원)
   async mock({ model, messages }) {
     const last = messages[messages.length - 1].content;
     return {
-      text: `[mock:${model}] "${last}" 지시 잘 받았습니다. (설정에서 Claude 로그인이나 API 키를 넣으면 진짜 AI가 답해요)`,
+      text: `[mock:${model}] "${last}" 지시 잘 받았습니다. (설정에서 로그인하거나 API 키를 넣으면 진짜 AI가 답해요)`,
       usage: { input: 0, output: 0 },
     };
   },
@@ -121,7 +126,16 @@ function resolveProvider(provider) {
     if (hasKey) return 'claude';
     return loggedIn ? 'claude-account' : 'mock';
   }
-  if (provider === 'openai' && !process.env.OPENAI_API_KEY) return 'mock';
+  if (provider === 'openai') {
+    // GPT 연결 방식 (MYCO_OPENAI_AUTH): auto면 ChatGPT 구독 로그인을 먼저, 없으면 API 키
+    const mode = process.env.MYCO_OPENAI_AUTH || 'auto';
+    const hasKey = !!process.env.OPENAI_API_KEY;
+    const loggedIn = process.env.MYCO_OPENAI_LOGGED_IN === '1';
+    if (mode === 'apikey') return hasKey ? 'openai' : 'mock';
+    if (mode === 'subscription') return loggedIn ? 'openai-account' : 'mock';
+    if (loggedIn) return 'openai-account';
+    return hasKey ? 'openai' : 'mock';
+  }
   return provider;
 }
 

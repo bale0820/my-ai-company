@@ -83,6 +83,7 @@ function applyToProcessEnv() {
     else delete process.env[f.name];
   }
   process.env.MYCO_CLAUDE_AUTH = getSettings().claudeAuth;
+  process.env.MYCO_OPENAI_AUTH = getSettings().openaiAuth;
 }
 
 function fieldStatus() {
@@ -99,6 +100,7 @@ function fieldStatus() {
 // ── 일반 설정 ──────────────────────────────────────────────────────
 const DEFAULTS = {
   claudeAuth: 'auto',
+  openaiAuth: 'auto', // GPT 연결: auto(구독 로그인 우선) | subscription | apikey
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
@@ -124,6 +126,7 @@ function getSettings() {
 function setSettings(patch) {
   const next = { ...getSettings(), ...patch };
   if (!['auto', 'apikey', 'subscription'].includes(next.claudeAuth)) throw new Error('잘못된 연결 방식');
+  if (!['auto', 'apikey', 'subscription'].includes(next.openaiAuth)) throw new Error('잘못된 GPT 연결 방식');
   next.monthlyBudgetUsd = Math.max(0, Number(next.monthlyBudgetUsd) || 0);
   next.autoReview = !!next.autoReview;
   next.remoteEnabled = !!next.remoteEnabled;
