@@ -289,3 +289,37 @@ div.desk { cursor: pointer; }
 .url { word-break: break-all; }
 .opinion .meta, .summary .meta { font-size: 11px; opacity: .5; margin-top: 6px; }
 .desk .conn-openai, .desk .conn-openai-account { color: #6ee7b7; }
+
+/* ── 앱 마켓 ─────────────────── */
+.market-bar { display: flex; gap: 6px; align-items: center; margin-bottom: 10px; }
+.market-bar button { background: #14161a; border: 1px solid #2a2e36; color: #b9bdc6; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.market-bar button.on { background: #172036; border-color: #3b82f6; color: #fff; }
+.market-bar .count { background: #3b82f6; color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+.market-bar .muted { margin-left: auto; }
+.repo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.repo, .app-card { background: #1c1f25; border: 1px solid #2a2e36; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.app-card { margin-bottom: 8px; }
+.repo-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.repo-head b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.stars { margin-left: auto; color: #fbbf24; font-size: 12px; white-space: nowrap; }
+.repo-owner { color: #6b6f78; font-size: 11px; }
+.repo-desc { color: #b9bdc6; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.repo-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.badge.warn { background: #78350f; color: #fde68a; }
+.badge.run { background: #14532d; color: #bbf7d0; }
+.badge.v-safe { background: #14532d; color: #bbf7d0; }
+.badge.v-warn { background: #78350f; color: #fde68a; }
+.badge.v-danger { background: #7f1d1d; color: #fecaca; }
+.repo-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; align-items: center; }
+.repo-actions button, .confirm-run button { background: #3b82f6; color: #fff; border: 1px solid #3b82f6; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 12px; }
+.repo-actions button.ghost, .confirm-run button.ghost { background: transparent; border-color: #333842; color: #b9bdc6; }
+.repo-actions button.danger { background: #b91c1c; border-color: #b91c1c; }
+.repo-actions button:disabled { opacity: .5; cursor: default; }
+.repo-actions .del { margin-left: auto; }
+.warn-box { background: #1f1a12; border: 1px solid #78350f; color: #fde68a; border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-bottom: 8px; line-height: 1.5; }
+.confirm-run { background: #14161a; border: 1px solid #3b82f6; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.confirm-run code { background: #0f1114; padding: 4px 6px; border-radius: 4px; font-size: 11px; color: #93c5fd; }
+.review-box summary { cursor: pointer; color: #b9bdc6; }
+.review-box .op-body { margin-top: 6px; font-size: 12px; }
+.review-box .meta { font-size: 11px; opacity: .5; margin-top: 4px; }
+.app-log { background: #0b0c0e; color: #9ca3af; border-radius: 6px; padding: 8px; max-height: 200px; overflow: auto; font-size: 11px; white-space: pre-wrap; margin: 0; }

@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",

@@ -401,6 +401,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🗣️ 회의실: 여러 부서 동시 의견 → 기획팀장 정리 → 작업 보드로 보내기
 - 💰 현황판: 비용, 캐시 절약, 직원별 모델, 월 예산
 - 📖 용어집: 부서 전문용어, 누르면 질문
+- 🧰 앱 마켓: GitHub 프로그램 검색 → 받기 → 🔍 AI 보안 검토 → ▶ 실행(웹 앱은 격리된 창) · 📂 프로젝트로 가져오기
 - 🧹: 대화 기록 지우기`;
 
 // 비서실장은 질문할 때마다 최신 회사 현황을 함께 받는다 (시스템 프롬프트는 그대로 둬서 캐싱 유지)
@@ -518,6 +519,30 @@ async function review(reviewerId, workerId, projectName, files) {
   } finally {
     setRunning(reviewKey, null);
   }
+}
+
+// 🧰 앱 마켓에서 받은 남의 코드 보안 검토 (읽기 전용)
+async function reviewFolder({ name, path: dir }) {
+  const s = getSettings();
+  const reviewer = findAgent(s.reviewerId) || findAgent('qa') || agents[0];
+  checkBudget(reviewer);
+  const r = await runInProject({
+    agent: reviewer,
+    project: { name, path: dir },
+    readOnly: true,
+    message:
+      `이 폴더는 인터넷(GitHub)에서 받은 다른 사람의 프로그램이야. 실행하기 전에 보안 검토를 해줘.\n` +
+      `확인할 것: package.json의 install/postinstall 같은 자동 실행 스크립트, 모르는 서버로 데이터를 보내는 코드, ` +
+      `eval·난독화된 코드, 환경변수·API 키·비밀번호 접근, 폴더 밖 파일 삭제/수정, child_process 명령 실행, 암호화폐 채굴.\n` +
+      `필요한 파일만 골라 읽어 (node_modules 제외).\n\n` +
+      `형식:\n🔎 이 프로그램이 하는 일 (1~2줄)\n⚠️ 발견한 위험 (파일명과 근거, 없으면 "없음")\n▶ 실행 방법 추천\n마지막 줄: "판정: 안전" 또는 "판정: 주의" 또는 "판정: 위험"`,
+    extraSystem: '지금은 보안 검토자 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.',
+    onEvent: () => {},
+    requestApproval: async () => ({ approved: false, reason: '보안 검토는 읽기 전용' }),
+  });
+  const rec = usage.record({ agentId: reviewer.id, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
+  const m = String(r.text || '').match(/판정:\s*(안전|주의|위험)/);
+  return { verdict: m ? m[1] : '주의', text: r.text || '(검토 결과 없음)', reviewer: reviewer.name, at: Date.now(), meta: metaLine(r.provider, r.model, r.usage, rec) };
 }
 
 // ── 작업 보드 ────────────────────────────────────────────────────
@@ -680,7 +705,8 @@ module.exports = {
   getHistory, clearHistory, chat, work, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
-  meeting, listMeetings, meetingToTasks,
+  meeting, listMeetings, meetingToTasks, reviewFolder,
+  projectsDir: () => PROJECTS_DIR,
   usageSummary, models: () => MODEL_OPTIONS,
   _parseActions: parseActions,
   _requestApproval: requestApproval, // 테스트용

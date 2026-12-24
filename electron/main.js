@@ -1,11 +1,12 @@
 // Electron 메인 프로세스: 프로그램 창, 화면 ↔ 회사 로직(IPC) 연결, 폰 리모컨 서버 관리
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const company = require('./company');
 const settings = require('./settings');
 const remote = require('./remote');
 const codexEngine = require('./codex-engine');
+const market = require('./market');
 
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
 
@@ -124,6 +125,70 @@ handle('gpt:status', async () => {
 handle('gpt:login', () => codexEngine.login());
 handle('gpt:logout', () => codexEngine.logout());
 
+// 🧰 앱 마켓
+for (const ev of ['install-progress', 'apps-changed', 'app-log', 'app-url', 'app-stopped']) market.bus.on(ev, (d) => broadcast('market:' + ev, d));
+const ghToken = () => process.env.GITHUB_TOKEN || undefined;
+handle('market:categories', () => market.CATEGORIES);
+handle('market:search', ({ q, category, page }) => market.search({ q, category, page, token: ghToken() }));
+handle('market:install', ({ fullName, hint }) => market.install(fullName, { token: ghToken(), hint }));
+handle('market:list', () => market.listApps());
+handle('market:remove', ({ id }) => market.remove(id));
+handle('market:start', ({ id, script }) => market.start(id, script));
+handle('market:stop', ({ id }) => market.stop(id));
+handle('market:logs', ({ id }) => market.getLogs(id));
+handle('market:toProject', ({ id }) => {
+  const p = market.copyToProject(id, company.projectsDir());
+  company.bus.emit('projects-changed');
+  return p;
+});
+handle('market:review', async ({ id }) => {
+  const a = market.appInfo(id);
+  const review = await company.reviewFolder({ name: a.name || id, path: a.dir });
+  market.saveReview(id, review);
+  return review;
+});
+handle('market:openFolder', ({ id }) => shell.openPath(market.appInfo(id).dir));
+handle('market:openUrl', ({ url, title }) => openAppWindow(url, title));
+handle('market:openExternal', ({ url }) => /^https:\/\/(github\.com|[\w.-]+)\//.test(url) && shell.openExternal(url));
+
+// 받은 앱을 띄우는 창: 격리(sandbox) · Node 접근 차단 · 다른 사이트로 이동하면 기본 브라우저로
+const appWindows = new Map();
+function openAppWindow(url, title = '앱') {
+  if (!/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\//.test(url + (url.endsWith('/') ? '' : '/'))) throw new Error('내 PC에서 실행 중인 앱만 열 수 있어요');
+  const existing = appWindows.get(url);
+  if (existing && !existing.isDestroyed()) return existing.focus();
+  const win = new BrowserWindow({
+    width: 1100,
+    height: 760,
+    title: `🧰 ${title}`,
+    backgroundColor: '#ffffff',
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, partition: 'market-apps' },
+  });
+  const origin = new URL(url).origin;
+  win.webContents.setWindowOpenHandler(({ url: u }) => {
+    if (/^https?:\/\//.test(u)) shell.openExternal(u);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, u) => {
+    if (new URL(u).origin !== origin) {
+      e.preventDefault();
+      if (/^https?:\/\//.test(u)) shell.openExternal(u);
+    }
+  });
+  win.setMenuBarVisibility(false);
+  win.loadURL(url);
+  appWindows.set(url, win);
+  win.on('closed', () => appWindows.delete(url));
+  return true;
+}
+market.bus.on('app-url', ({ id, url }) => {
+  try {
+    openAppWindow(url, market.appInfo(id).name);
+  } catch {
+    /* 창은 화면에서 다시 열 수 있다 */
+  }
+});
+
 // 폰 리모컨
 handle('remote:status', () => remote.status());
 handle('remote:regenerateToken', () => {
@@ -147,6 +212,7 @@ async function syncRemote() {
 app.whenReady().then(async () => {
   settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
+  market.init(COMPANY_DIR);
   codexEngine.init(app.getPath('userData'));
   codexEngine.publish(); // GPT 엔진 위치 알리기
   process.env.MYCO_GPT_SCRATCH = path.join(app.getPath('userData'), 'gpt-chat');
@@ -154,7 +220,10 @@ app.whenReady().then(async () => {
   createWindow();
   syncRemote();
 });
-app.on('before-quit', () => company.flushAll()); // 꺼지기 전에 기록 저장
+app.on('before-quit', () => {
+  company.flushAll(); // 꺼지기 전에 기록 저장
+  market.stopAll(); // 실행 중인 마켓 앱 정리
+});
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });

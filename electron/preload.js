@@ -73,6 +73,27 @@ contextBridge.exposeInMainWorld('company', {
     login: () => call('gpt:login'),
     logout: () => call('gpt:logout'),
   },
+  market: {
+    categories: () => call('market:categories'),
+    search: (q, category, page) => call('market:search', { q, category, page }),
+    install: (fullName, hint) => call('market:install', { fullName, hint }),
+    list: () => call('market:list'),
+    remove: (id) => call('market:remove', { id }),
+    start: (id, script) => call('market:start', { id, script }),
+    stop: (id) => call('market:stop', { id }),
+    logs: (id) => call('market:logs', { id }),
+    toProject: (id) => call('market:toProject', { id }),
+    review: (id) => call('market:review', { id }),
+    openFolder: (id) => call('market:openFolder', { id }),
+    openUrl: (url, title) => call('market:openUrl', { url, title }),
+    openExternal: (url) => call('market:openExternal', { url }),
+    on: (event, cb) => {
+      const channel = 'market:' + event;
+      const handler = (e, data) => cb(data);
+      ipcRenderer.on(channel, handler);
+      return () => ipcRenderer.removeListener(channel, handler);
+    },
+  },
   remote: {
     status: () => call('remote:status'),
     regenerateToken: () => call('remote:regenerateToken'),

@@ -9,6 +9,7 @@ const FIELDS = [
   { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
   { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
   { name: 'CLAUDE_MODEL', label: 'Claude 모델', secret: false, placeholder: 'claude-sonnet-5-5' },
+  { name: 'GITHUB_TOKEN', label: 'GitHub 토큰 (선택 · 앱 마켓 검색 한도 늘리기)', secret: true, placeholder: 'github_pat_... (권한 없이 만든 토큰이면 충분)' },
 ];
 
 const dataDir = () => app.getPath('userData');

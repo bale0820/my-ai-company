@@ -6,6 +6,7 @@ import UsageModal from './UsageModal.jsx';
 import HireModal from './HireModal.jsx';
 import TaskBoard from './TaskBoard.jsx';
 import MeetingRoom from './MeetingRoom.jsx';
+import Market from './Market.jsx';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -230,6 +231,7 @@ export default function App() {
             <button className={tab === 'office' ? 'on' : ''} onClick={() => setTab('office')}>🏢 사무실</button>
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
+            <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {tab === 'office' && (
               <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
             )}
@@ -285,6 +287,8 @@ export default function App() {
             const p = projects.find((x) => x.name === projectName);
             if (a && p) open(a, p);
           }} />}
+
+          {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 
           {tab === 'meeting' && <MeetingRoom departments={departments} agents={agents} projects={projects} onSentToBoard={() => { setTab('board'); flash('📋 작업 보드에 추가했어요'); }} />}
         </main>
