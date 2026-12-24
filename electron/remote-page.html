@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161a">
+<title>my-ai-company 리모컨</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, 'Apple SD Gothic Neo', sans-serif; background: #14161a; color: #e8e8ea; font-size: 15px; }
+  header { position: sticky; top: 0; z-index: 2; background: #1c1f25; border-bottom: 1px solid #2a2e36; padding: 10px 14px; display: flex; align-items: center; gap: 8px; }
+  header b { flex: 1; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #6b7280; }
+  .dot.on { background: #22c55e; }
+  .cost { font-size: 12px; color: #bbf7d0; }
+  nav { display: flex; background: #181b20; border-bottom: 1px solid #2a2e36; position: sticky; top: 45px; z-index: 2; }
+  nav button { flex: 1; padding: 12px 0; background: none; border: 0; color: #8b8f98; font-size: 14px; border-bottom: 2px solid transparent; }
+  nav button.on { color: #fff; border-color: #3b82f6; }
+  .badge { background: #dc2626; color: #fff; border-radius: 999px; padding: 0 6px; font-size: 11px; margin-left: 4px; }
+  main { padding: 12px 12px 90px; }
+  .card { background: #1c1f25; border: 1px solid #2a2e36; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  .approval { border-color: #b45309; background: #1f1a12; }
+  .muted { color: #8b8f98; font-size: 13px; }
+  pre { background: #0f1114; border-radius: 8px; padding: 8px; font-size: 12px; white-space: pre-wrap; word-break: break-all; max-height: 260px; overflow: auto; margin: 8px 0; }
+  .row { display: flex; gap: 8px; }
+  button.btn { flex: 1; padding: 12px; border: 0; border-radius: 10px; font-size: 15px; color: #fff; background: #3b82f6; }
+  .approve { background: #16a34a !important; }
+  .reject { background: #b91c1c !important; }
+  .ghost { background: #2a2e36 !important; color: #e8e8ea !important; }
+  select, input, textarea { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid #333842; background: #0f1114; color: inherit; font-size: 16px; }
+  label { display: block; font-size: 12px; color: #8b8f98; margin: 8px 0 4px; }
+  .msgs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .msg { padding: 9px 11px; border-radius: 12px; white-space: pre-wrap; line-height: 1.5; max-width: 92%; }
+  .msg.user { align-self: flex-end; background: #3b82f6; }
+  .msg.assistant, .msg.review { align-self: flex-start; background: #22262d; }
+  .msg.review { border-left: 3px solid #a855f7; }
+  .msg.activity, .msg.note { align-self: flex-start; color: #8b8f98; font-size: 12px; padding: 2px 4px; }
+  .meta { font-size: 11px; opacity: .55; margin-top: 4px; }
+  .composer { position: fixed; bottom: 0; left: 0; right: 0; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); background: #1c1f25; border-top: 1px solid #2a2e36; display: flex; gap: 8px; }
+  .composer[hidden] { display: none; }
+  .composer input { flex: 1; }
+  .composer button { width: 72px; flex: none; }
+  .col h3 { font-size: 13px; color: #b9bdc6; margin: 14px 0 6px; }
+  .task-title { font-weight: 600; }
+  .empty { text-align: center; color: #6b6f78; padding: 30px 0; }
+  .err { background: #7f1d1d; color: #fecaca; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="dot"></span>
+  <b>🏢 my-ai-company</b>
+  <span class="cost" id="cost"></span>
+</header>
+<nav>
+  <button data-tab="approvals" class="on">📥 결재<span class="badge" id="badge" hidden></span></button>
+  <button data-tab="chat">💬 지시</button>
+  <button data-tab="tasks">📋 작업</button>
+</nav>
+<main id="main"></main>
+<div class="composer" id="composer" hidden>
+  <input id="input" placeholder="지시 내용" autocomplete="off">
+  <button class="btn" id="send">지시</button>
+</div>
+
+<script>
+// 토큰: QR 주소의 #t=... 에서 읽는다 (서버 로그에 남지 않음)
+const hashToken = new URLSearchParams(location.hash.slice(1)).get('t');
+let token = hashToken;
+try { if (hashToken) localStorage.setItem('myco-token', hashToken); else token = localStorage.getItem('myco-token'); } catch {}
+if (hashToken) history.replaceState(null, '', location.pathname); // 주소창에서 토큰 숨기기
+
+const S = { tab: 'approvals', agents: [], projects: [], approvals: [], busy: [], tasks: [], agentId: null, project: '', history: [], taskProject: '', error: '' };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+async function api(path, body) {
+  const res = await fetch('/api' + path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'x-token': token || '', 'Content-Type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.status);
+  return data;
+}
+
+async function loadState() {
+  try {
+    const st = await api('/state');
+    Object.assign(S, { agents: st.agents, projects: st.projects, approvals: st.approvals, busy: st.busy, error: '' });
+    if (!S.agentId && st.agents[0]) S.agentId = st.agents[0].id;
+    if (!S.taskProject && st.projects[0]) S.taskProject = st.projects[0];
+    $('cost').textContent = `💰 $${(st.usage.apiCostUsd || 0).toFixed(2)}`;
+  } catch (e) {
+    S.error = e.message;
+  }
+  render();
+}
+
+async function loadHistory() {
+  if (!S.agentId) return;
+  S.history = await api(`/history?agentId=${encodeURIComponent(S.agentId)}&project=${encodeURIComponent(S.project)}`).catch(() => []);
+  render();
+}
+async function loadTasks() {
+  if (!S.taskProject) return;
+  S.tasks = await api(`/tasks?project=${encodeURIComponent(S.taskProject)}`).catch(() => []);
+  render();
+}
+
+// 실시간 이벤트
+function connect() {
+  if (!token) return;
+  const es = new EventSource('/api/events?t=' + encodeURIComponent(token));
+  es.onopen = () => $('dot').classList.add('on');
+  es.onerror = () => $('dot').classList.remove('on');
+  es.addEventListener('approval-request', (e) => { S.approvals.push(JSON.parse(e.data)); notify('📥 결재 요청이 왔어요'); render(); });
+  es.addEventListener('approval-resolved', (e) => { const { id } = JSON.parse(e.data); S.approvals = S.approvals.filter((a) => a.id !== id); render(); });
+  es.addEventListener('busy-changed', (e) => { S.busy = JSON.parse(e.data); render(); });
+  es.addEventListener('tasks-changed', () => S.tab === 'tasks' && loadTasks());
+  es.addEventListener('agents-changed', loadState);
+  es.addEventListener('agent-event', (e) => {
+    const { agentId, projectName, entry } = JSON.parse(e.data);
+    if (agentId === S.agentId && (projectName || '') === S.project) { S.history.push(entry); render(true); }
+  });
+}
+
+function notify(text) {
+  if (navigator.vibrate) navigator.vibrate(120);
+  document.title = text;
+  setTimeout(() => (document.title = 'my-ai-company 리모컨'), 4000);
+}
+
+const agentName = (id) => S.agents.find((a) => a.id === id)?.name || '미지정';
+const isBusy = () => S.busy.includes(`${S.agentId}::${S.project}`);
+
+function render(scroll) {
+  const badge = $('badge');
+  badge.hidden = !S.approvals.length;
+  badge.textContent = S.approvals.length;
+  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $('composer').hidden = S.tab !== 'chat';
+
+  let html = '';
+  if (!token) html += `<div class="err">토큰이 없어요. PC 프로그램 ⚙️ 설정 → 📱 폰 리모컨의 QR을 찍어서 들어오세요.</div>`;
+  if (S.error) html += `<div class="err">${esc(S.error)}</div>`;
+
+  if (S.tab === 'approvals') {
+    if (!S.approvals.length) html += `<div class="empty">결재 대기 중인 일이 없어요 ✨</div>`;
+    for (const a of S.approvals) {
+      html += `<div class="card approval">
+        <div class="muted">📥 ${esc(a.agentName)} · 📂 ${esc(a.projectName)}</div>
+        <div class="task-title">${esc(a.title)}</div>
+        ${a.detail ? `<pre>${esc(a.detail)}</pre>` : ''}
+        <input id="r-${a.id}" placeholder="반려 이유 (선택)">
+        <div class="row" style="margin-top:8px">
+          <button class="btn approve" onclick="respond('${a.id}', true)">✅ 승인</button>
+          <button class="btn reject" onclick="respond('${a.id}', false)">❌ 반려</button>
+        </div></div>`;
+    }
+  }
+
+  if (S.tab === 'chat') {
+    html += `<label>직원</label><select onchange="pickAgent(this.value)">${S.agents.map((a) => `<option value="${a.id}" ${a.id === S.agentId ? 'selected' : ''}>${esc(a.name)} · ${esc(a.title || '')}</option>`).join('')}</select>
+      <label>어디서</label><select onchange="pickProject(this.value)"><option value="">💬 일반 대화</option>${S.projects.map((p) => `<option ${p === S.project ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`;
+    html += `<div class="msgs">${S.history.map((m) => `<div class="msg ${esc(m.role)}">${esc(m.content)}${m.meta ? `<div class="meta">${esc(m.meta)}</div>` : ''}</div>`).join('')}
+      ${isBusy() ? '<div class="msg activity">⏳ 작업 중...</div>' : ''}</div>`;
+  }
+
+  if (S.tab === 'tasks') {
+    html += `<label>프로젝트</label><select onchange="S.taskProject=this.value;loadTasks()">${S.projects.map((p) => `<option ${p === S.taskProject ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select>`;
+    const cols = [['todo', '할 일'], ['doing', '진행 중'], ['review', '검토'], ['done', '완료']];
+    for (const [st, label] of cols) {
+      const list = S.tasks.filter((t) => t.status === st);
+      html += `<div class="col"><h3>${label} (${list.length})</h3>`;
+      for (const t of list) {
+        html += `<div class="card"><div class="task-title">${esc(t.title)}</div><div class="muted">👤 ${esc(agentName(t.assigneeId))}</div>
+          ${t.result ? `<pre>${esc(t.result)}</pre>` : ''}
+          <div class="row" style="margin-top:8px">
+            ${st === 'todo' && t.assigneeId ? `<button class="btn" onclick="runTask('${t.id}')">▶ 실행</button>` : ''}
+            ${st === 'review' ? `<button class="btn approve" onclick="moveTask('${t.id}','done')">✅ 완료 처리</button><button class="btn ghost" onclick="moveTask('${t.id}','todo')">↩ 다시</button>` : ''}
+          </div></div>`;
+      }
+      html += `</div>`;
+    }
+  }
+
+  $('main').innerHTML = html;
+  $('send').textContent = isBusy() ? '중지' : '지시';
+  if (scroll) window.scrollTo(0, document.body.scrollHeight);
+}
+
+async function respond(id, approved) {
+  const reason = $('r-' + id)?.value || '';
+  try { await api('/approvals/' + id, { approved, reason }); } catch (e) { alert(e.message); }
+}
+function pickAgent(id) { S.agentId = id; loadHistory(); }
+function pickProject(p) { S.project = p; loadHistory(); }
+async function runTask(id) { try { await api(`/tasks/${id}/run`, {}); } catch (e) { alert(e.message); } }
+async function moveTask(id, status) { try { await api(`/tasks/${id}`, { status }); } catch (e) { alert(e.message); } }
+
+$('send').onclick = async () => {
+  if (isBusy()) return api('/stop', { agentId: S.agentId, project: S.project }).catch(() => {});
+  const message = $('input').value.trim();
+  if (!message) return;
+  $('input').value = '';
+  try {
+    await api(S.project ? '/work' : '/chat', { agentId: S.agentId, project: S.project, message });
+  } catch (e) { alert(e.message); }
+};
+$('input').addEventListener('keydown', (e) => e.key === 'Enter' && $('send').click());
+document.querySelectorAll('nav button').forEach((b) => (b.onclick = () => {
+  S.tab = b.dataset.tab;
+  if (S.tab === 'chat') loadHistory();
+  if (S.tab === 'tasks') loadTasks();
+  render();
+}));
+document.addEventListener('visibilitychange', () => !document.hidden && loadState()); // 화면 다시 켜면 새로고침
+
+loadState().then(connect);
+</script>
+</body>
+</html>

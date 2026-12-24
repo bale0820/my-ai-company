@@ -60,7 +60,8 @@ function activityLine(toolName, input, projectDir) {
  * @param onEvent        진행 상황을 화면에 보내는 함수 ({ kind: 'activity' | 'text', text })
  * @param requestApproval 결재 요청 함수 → Promise<{ approved, reason }>
  */
-async function runInProject({ agent, project, message, sessionId, onEvent, requestApproval, abortController }) {
+// readOnly: 리뷰처럼 읽기만 하는 작업 (쓰기·명령 도구 없음, 결재 불필요)
+async function runInProject({ agent, project, message, sessionId, onEvent, requestApproval, abortController, readOnly = false, extraSystem = '' }) {
   const provider = resolveProvider(agent.provider);
 
   // 연결이 없으면 mock: 파일 작업 없이 흉내만
@@ -88,12 +89,13 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     `- 파일을 쓰거나 명령을 실행하면 CEO의 결재를 받는다. 반려되면 이유를 반영해서 다른 방법을 찾는다.\n` +
     `- ${IGNORED_DIRS.join(', ')} 폴더는 읽거나 검색하지 않는다 (토큰 낭비).\n` +
     `- 필요한 파일만 골라 읽고, 같은 파일을 반복해서 읽지 않는다.\n` +
-    `- 작업이 끝나면 무엇을 했는지 짧게 보고한다. 한국어로 답한다.`;
+    `- 작업이 끝나면 무엇을 했는지 짧게 보고한다. 한국어로 답한다.` + (extraSystem ? `\n\n${extraSystem}` : '');
 
   let text = '';
   let usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   let newSessionId = sessionId;
   let costUsd = 0;
+  const changedFiles = new Set(); // 승인되어 실제로 만들거나 고친 파일 (짝꿍 리뷰용)
 
   const stream = query({
     prompt: message,
@@ -101,7 +103,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
       cwd: projectDir,
       model: agent.model,
       systemPrompt,
-      tools: TOOLS,
+      tools: readOnly ? READ_ONLY : TOOLS,
       permissionMode: 'default',
       settingSources: [],
       maxTurns: 20, // 무한 반복으로 토큰이 새지 않게 상한
@@ -149,7 +151,10 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
 
         const { title, detail } = describe(toolName, input, projectDir);
         const decision = await requestApproval({ toolName, title, detail });
-        if (decision.approved) return { behavior: 'allow', updatedInput: input };
+        if (decision.approved) {
+          if (input.file_path) changedFiles.add(path.relative(projectDir, path.resolve(projectDir, String(input.file_path))));
+          return { behavior: 'allow', updatedInput: input };
+        }
         return {
           behavior: 'deny',
           message: `CEO가 반려했습니다${decision.reason ? `: ${decision.reason}` : '.'}`,
@@ -174,7 +179,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     }
   }
 
-  return { text, usage, provider, model: agent.model, sessionId: newSessionId, costUsd };
+  return { text, usage, provider, model: agent.model, sessionId: newSessionId, costUsd, changedFiles: [...changedFiles] };
 }
 
 module.exports = { runInProject, isInside, touchesIgnored, IGNORED_DIRS };

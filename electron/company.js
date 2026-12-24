@@ -1,0 +1,607 @@
+// 회사 핵심 로직 (Electron 없이도 동작): 화면(IPC)과 폰 리모컨(HTTP)이 함께 쓴다.
+// 상태 변화는 bus(EventEmitter)로 알리고, main.js가 화면과 폰에 전달한다.
+const fs = require('fs');
+const path = require('path');
+const { EventEmitter } = require('events');
+const { randomUUID } = require('crypto');
+const { agents, findAgent, publicInfo, setDepartments, getDepartments } = require('../src/agents');
+const { DEFAULT_DEPARTMENTS } = require('../src/departments');
+const { askLLM, resolveProvider, trimHistory } = require('../src/llm');
+const { MODEL_OPTIONS, modelLabel } = require('../src/pricing');
+const usage = require('./usage');
+const { runInProject } = require('./work');
+
+const bus = new EventEmitter();
+let DIR = null; // 문서/MyAICompany
+let PROJECTS_DIR = null;
+let getSettings = () => ({});
+
+// ── 파일 저장 도우미 ─────────────────────────────────────────────
+function readJson(file, fallback) {
+  try {
+    return JSON.parse(fs.readFileSync(file, 'utf8'));
+  } catch {
+    return fallback;
+  }
+}
+function writeJson(file, data) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(data, null, 1));
+  fs.renameSync(tmp, file); // 쓰다가 꺼져도 파일이 깨지지 않게: 임시 파일에 쓰고 바꿔치기
+}
+const timers = new Map();
+function saveLater(name, fn, ms = 300) {
+  clearTimeout(timers.get(name));
+  timers.set(name, setTimeout(() => { timers.delete(name); fn(); }, ms));
+}
+function flushAll() {
+  for (const [name, t] of timers) { clearTimeout(t); timers.delete(name); }
+  for (const key of dirtyHistory) saveHistoryNow(key);
+  saveSessions(); saveTasks(); saveMeetings();
+}
+
+// ── 초기화 ───────────────────────────────────────────────────────
+function init({ companyDir, settingsGetter }) {
+  DIR = companyDir;
+  PROJECTS_DIR = path.join(DIR, 'projects');
+  fs.mkdirSync(PROJECTS_DIR, { recursive: true });
+  if (settingsGetter) getSettings = settingsGetter;
+  loadDepartments();
+  usage.init(DIR);
+  sessions = readJson(path.join(DIR, 'sessions.json'), {});
+  tasks = readJson(path.join(DIR, 'tasks.json'), []);
+  meetings = readJson(path.join(DIR, 'meetings.json'), []);
+  // 프로그램이 꺼질 때 진행 중이던 작업은 "할 일"로 되돌린다
+  for (const t of tasks) if (t.status === 'doing') t.status = 'todo';
+}
+
+// ── 부서 · 직원 ──────────────────────────────────────────────────
+const departmentsFile = () => path.join(DIR, 'departments.json');
+function loadDepartments() {
+  const list = readJson(departmentsFile(), null);
+  if (!list) {
+    setDepartments(JSON.parse(JSON.stringify(DEFAULT_DEPARTMENTS)));
+    return saveDepartments();
+  }
+  // 예전 버전 파일 업그레이드: 모델이 비어 있는 직원은 기본 모델로 채운다
+  const defaults = new Map(DEFAULT_DEPARTMENTS.flatMap((d) => d.members.map((m) => [m.id, m.model])));
+  let changed = false;
+  for (const d of list) for (const m of d.members || []) {
+    if (!m.model && defaults.get(m.id)) { m.model = defaults.get(m.id); changed = true; }
+  }
+  setDepartments(list);
+  if (changed) saveDepartments();
+}
+function saveDepartments() {
+  writeJson(departmentsFile(), getDepartments());
+}
+function refreshAgents() {
+  setDepartments(getDepartments()); // 직원 프롬프트 다시 만들기
+  saveDepartments();
+  bus.emit('agents-changed');
+}
+
+function listAgents() {
+  return agents.map((a) => ({
+    ...publicInfo(a),
+    modelLabel: modelLabel(a.model),
+    activeProvider: resolveProvider(a.provider),
+    instructions: findMember(a.id)?.member.instructions || '',
+  }));
+}
+function listDepartments() {
+  return getDepartments().map(({ id, name, icon, mission, glossary, members }) => ({
+    id, name, icon, mission, glossary, memberIds: (members || []).map((m) => m.id),
+  }));
+}
+function findMember(agentId) {
+  for (const d of getDepartments()) {
+    const member = (d.members || []).find((m) => m.id === agentId);
+    if (member) return { dept: d, member };
+  }
+  return null;
+}
+function findDept(id) {
+  const d = getDepartments().find((x) => x.id === id);
+  if (!d) throw new Error('없는 부서예요');
+  return d;
+}
+
+function addTerm(departmentId, term, meaning) {
+  const dept = findDept(departmentId);
+  const t = String(term || '').trim();
+  const m = String(meaning || '').trim();
+  if (!t || !m) throw new Error('용어와 뜻을 모두 입력하세요');
+  const existing = dept.glossary.find((g) => g.term === t);
+  if (existing) existing.meaning = m;
+  else dept.glossary.push({ term: t, meaning: m });
+  refreshAgents();
+  return dept.glossary;
+}
+function removeTerm(departmentId, term) {
+  const dept = findDept(departmentId);
+  dept.glossary = dept.glossary.filter((g) => g.term !== term);
+  refreshAgents();
+  return dept.glossary;
+}
+
+function setModel(agentId, model) {
+  if (model && !MODEL_OPTIONS.some((m) => m.id === model)) throw new Error('알 수 없는 모델이에요');
+  const found = findMember(agentId);
+  if (!found) throw new Error('없는 직원입니다');
+  if (model) found.member.model = model;
+  else delete found.member.model;
+  refreshAgents();
+  return true;
+}
+
+// 직원 채용
+function hire({ departmentId, name, title, role, model, instructions }) {
+  const dept = findDept(departmentId);
+  const n = String(name || '').trim().slice(0, 20);
+  if (!n) throw new Error('이름을 입력하세요');
+  if (agents.some((a) => a.name === n)) throw new Error('같은 이름의 직원이 있어요');
+  if (model && !MODEL_OPTIONS.some((m) => m.id === model)) throw new Error('알 수 없는 모델이에요');
+  const member = {
+    id: `${dept.id}-${Date.now().toString(36)}`,
+    name: n,
+    title: String(title || `${dept.name} 사원`).trim().slice(0, 30),
+    role: String(role || dept.mission).trim().slice(0, 200),
+    model: model || 'claude-haiku-5-5',
+  };
+  if (String(instructions || '').trim()) member.instructions = String(instructions).trim().slice(0, 2000);
+  dept.members = [...(dept.members || []), member];
+  refreshAgents();
+  return member;
+}
+
+// 직원 정보 수정 (직함, 역할, 업무 지시)
+function updateMember(agentId, patch) {
+  const found = findMember(agentId);
+  if (!found) throw new Error('없는 직원입니다');
+  const m = found.member;
+  if (patch.title !== undefined) m.title = String(patch.title).trim().slice(0, 30) || m.title;
+  if (patch.role !== undefined) m.role = String(patch.role).trim().slice(0, 200) || m.role;
+  if (patch.instructions !== undefined) {
+    const v = String(patch.instructions).trim().slice(0, 2000);
+    if (v) m.instructions = v;
+    else delete m.instructions;
+  }
+  refreshAgents();
+  return true;
+}
+
+// 퇴사: 작업 중이면 막는다. 부서에 최소 1명은 남긴다
+function fire(agentId) {
+  const found = findMember(agentId);
+  if (!found) throw new Error('없는 직원입니다');
+  if ((found.dept.members || []).length <= 1) throw new Error('부서에 최소 1명(팀장)은 있어야 해요');
+  if ([...running.keys()].some((k) => k.startsWith(agentId + '::'))) throw new Error('작업 중인 직원은 퇴사시킬 수 없어요');
+  found.dept.members = found.dept.members.filter((m) => m.id !== agentId);
+  for (const t of tasks) if (t.assigneeId === agentId) t.assigneeId = null;
+  saveTasks();
+  refreshAgents();
+  return true;
+}
+
+// ── 프로젝트 ─────────────────────────────────────────────────────
+function listProjects() {
+  return fs
+    .readdirSync(PROJECTS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      const full = path.join(PROJECTS_DIR, d.name);
+      return { name: d.name, path: full, createdAt: fs.statSync(full).birthtimeMs };
+    })
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+function createProject(rawName) {
+  // 폴더 이름으로 쓸 수 없는 문자 제거 (보안: ../ 같은 경로 조작 방지)
+  const name = String(rawName || '').trim().replace(/[\\/:*?"<>|.]+/g, '-').slice(0, 50);
+  if (!name) throw new Error('프로젝트 이름을 입력하세요');
+  const dir = path.join(PROJECTS_DIR, name);
+  if (fs.existsSync(dir)) throw new Error('같은 이름의 프로젝트가 있어요');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'README.md'), `# ${name}\n\nmy-ai-company에서 만든 프로젝트\n`);
+  // 직원이 거대한 폴더를 읽지 않도록 기본 .gitignore (토큰 절약 + Git 정리)
+  fs.writeFileSync(path.join(dir, '.gitignore'), ['node_modules/', 'dist/', 'build/', '.env', 'coverage/', '__pycache__/', '.venv/', ''].join('\n'));
+  bus.emit('projects-changed');
+  return { name, path: dir };
+}
+function findProject(name) {
+  const dir = path.join(PROJECTS_DIR, String(name || ''));
+  if (!name || path.dirname(dir) !== PROJECTS_DIR || !fs.existsSync(dir)) throw new Error('없는 프로젝트예요');
+  return { name, path: dir };
+}
+
+// ── 대화 기록 (직원 + 프로젝트 단위, 파일로 저장) ───────────────────
+const histKey = (agentId, projectName) => `${agentId}::${projectName || ''}`;
+const historyCache = new Map();
+const dirtyHistory = new Set();
+const historyFile = (key) => path.join(DIR, 'history', encodeURIComponent(key) + '.json');
+function getLog(key) {
+  if (!historyCache.has(key)) historyCache.set(key, readJson(historyFile(key), []));
+  return historyCache.get(key);
+}
+function saveHistoryNow(key) {
+  dirtyHistory.delete(key);
+  const log = getLog(key);
+  if (log.length > 500) log.splice(0, log.length - 500); // 너무 길면 오래된 것부터 정리
+  writeJson(historyFile(key), log);
+}
+function pushLog(key, entry, { agentId, projectName, emit = true } = {}) {
+  const e = { t: Date.now(), ...entry };
+  getLog(key).push(e);
+  dirtyHistory.add(key);
+  saveLater('h:' + key, () => saveHistoryNow(key));
+  if (emit) bus.emit('agent-event', { agentId, projectName: projectName || '', entry: e });
+  return e;
+}
+function getHistory(agentId, projectName) {
+  return getLog(histKey(agentId, projectName));
+}
+function clearHistory(agentId, projectName) {
+  const key = histKey(agentId, projectName);
+  historyCache.set(key, []);
+  delete sessions[key];
+  saveSessions();
+  saveHistoryNow(key);
+  return true;
+}
+
+// 같은 프로젝트에서 이전 작업을 이어가기 위한 Claude 세션 ID
+let sessions = {};
+const saveSessions = () => DIR && writeJson(path.join(DIR, 'sessions.json'), sessions);
+
+// ── 인건비 ───────────────────────────────────────────────────────
+function metaLine(provider, model, u, entry) {
+  const parts = [`${provider} · ${modelLabel(model)}`, `입력 ${(u.input || 0) + (u.cacheWrite || 0)} / 출력 ${u.output || 0}`];
+  if (u.cacheRead) parts.push(`💾 캐시 ${u.cacheRead}`);
+  if (entry && usage.isApi(provider)) parts.push(`$${entry.costUsd.toFixed(4)}`);
+  if (entry && !usage.isApi(provider)) parts.push(`구독 (API였다면 $${entry.costUsd.toFixed(4)})`);
+  return parts.join(' · ');
+}
+function checkBudget(agent) {
+  const provider = resolveProvider(agent.provider);
+  const budget = Number(getSettings().monthlyBudgetUsd) || 0;
+  if (!usage.isApi(provider) || budget <= 0) return;
+  const spent = usage.monthApiSpend();
+  if (spent >= budget) {
+    throw new Error(`이번 달 API 예산 $${budget}을 다 썼어요 (사용 $${spent.toFixed(2)}). 💰 인건비에서 예산을 늘리거나 Claude 계정 방식으로 바꾸세요.`);
+  }
+}
+function usageSummary() {
+  return {
+    ...usage.summary(),
+    budgetUsd: Number(getSettings().monthlyBudgetUsd) || 0,
+    agents: agents.map((a) => ({ id: a.id, name: a.name, model: a.model })),
+  };
+}
+// 한 번 묻고 답 받기 (회의 등에서 사용, 기록과 인건비 처리 포함)
+async function ask(agent, prompt, maxTokens = 800) {
+  checkBudget(agent);
+  const r = await askLLM({ provider: agent.provider, model: agent.model, system: agent.system, messages: [{ role: 'user', content: prompt }], maxTokens });
+  const rec = usage.record({ agentId: agent.id, model: r.model, provider: r.provider, usage: r.usage });
+  return { text: r.text, meta: metaLine(r.provider, r.model, r.usage, rec) };
+}
+
+// ── 작업 중 상태 ─────────────────────────────────────────────────
+const running = new Map(); // histKey -> AbortController
+function busyKeys() {
+  return [...running.keys()];
+}
+function setRunning(key, ctrl) {
+  if (ctrl) running.set(key, ctrl);
+  else running.delete(key);
+  bus.emit('busy-changed', busyKeys());
+}
+
+// ── 결재 ─────────────────────────────────────────────────────────
+const pendingApprovals = new Map(); // id -> { resolve, request }
+function requestApproval(request) {
+  const id = randomUUID();
+  const full = { id, createdAt: Date.now(), ...request };
+  return new Promise((resolve) => {
+    pendingApprovals.set(id, { resolve, request: full });
+    bus.emit('approval-request', full);
+  });
+}
+function respondApproval(id, approved, reason, from = 'pc') {
+  const p = pendingApprovals.get(id);
+  if (!p) return false;
+  pendingApprovals.delete(id);
+  p.resolve({ approved: !!approved, reason: reason || '' });
+  const { agentId, projectName, key } = p.request;
+  pushLog(key, { role: 'activity', content: `${approved ? '✅ CEO 승인' : `❌ CEO 반려${reason ? `: ${reason}` : ''}`}${from === 'phone' ? ' (📱)' : ''}` }, { agentId, projectName });
+  bus.emit('approval-resolved', { id });
+  return true;
+}
+function listApprovals() {
+  return [...pendingApprovals.values()].map((p) => p.request);
+}
+
+function stop(agentId, projectName) {
+  const key = histKey(agentId, projectName);
+  for (const [id, p] of pendingApprovals) {
+    if (p.request.key === key) {
+      pendingApprovals.delete(id);
+      p.resolve({ approved: false, reason: '작업 중지' });
+      bus.emit('approval-resolved', { id });
+    }
+  }
+  running.get(key)?.abort();
+  return true;
+}
+
+// ── 일반 대화 ────────────────────────────────────────────────────
+async function chat(agentId, message) {
+  const agent = findAgent(agentId);
+  if (!agent) throw new Error('없는 직원입니다');
+  const key = histKey(agentId, '');
+  if (running.has(key)) throw new Error('이미 대답하는 중이에요');
+  checkBudget(agent);
+  pushLog(key, { role: 'user', content: message }, { agentId });
+  setRunning(key, new AbortController());
+  try {
+    const result = await askLLM({
+      provider: agent.provider,
+      model: agent.model,
+      system: agent.system,
+      // 최근 10개만 보낸다 (오래된 대화까지 매번 보내면 입력 토큰이 계속 쌓인다)
+      messages: trimHistory(getLog(key).filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, content }) => ({ role, content })), 10),
+      maxTokens: 1024,
+    });
+    const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage });
+    return pushLog(key, { role: 'assistant', content: result.text, meta: metaLine(result.provider, result.model, result.usage, rec) }, { agentId });
+  } catch (err) {
+    return pushLog(key, { role: 'assistant', content: '⚠️ ' + err.message }, { agentId });
+  } finally {
+    setRunning(key, null);
+  }
+}
+
+// ── 프로젝트에서 일하기 (+ 자동 짝꿍 리뷰) ─────────────────────────
+async function work(agentId, projectName, message, { taskId } = {}) {
+  const agent = findAgent(agentId);
+  if (!agent) throw new Error('없는 직원입니다');
+  const project = findProject(projectName);
+  const key = histKey(agentId, projectName);
+  if (running.has(key)) throw new Error('이미 이 프로젝트에서 작업 중이에요');
+  checkBudget(agent);
+
+  const ctx = { agentId, projectName };
+  pushLog(key, { role: 'user', content: message }, ctx);
+  const abortController = new AbortController();
+  setRunning(key, abortController);
+  let result = null;
+  try {
+    result = await runInProject({
+      agent,
+      project,
+      message,
+      sessionId: sessions[key],
+      abortController,
+      onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
+      requestApproval: (req) => requestApproval({ ...req, key, agentId, agentName: agent.name, projectName, taskId }),
+    });
+    if (result.sessionId) { sessions[key] = result.sessionId; saveSessions(); }
+    const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage, costUsd: result.costUsd || undefined });
+    const entry = pushLog(key, { role: 'assistant', content: result.text || '(작업 완료)', meta: metaLine(result.provider, result.model, result.usage, rec) }, ctx);
+    return { entry, changedFiles: result.changedFiles || [], ok: true };
+  } catch (err) {
+    const entry = pushLog(key, { role: 'assistant', content: '⚠️ ' + (abortController.signal.aborted ? '작업을 중지했어요' : err.message) }, ctx);
+    return { entry, changedFiles: [], ok: false };
+  } finally {
+    setRunning(key, null);
+    // 짝꿍 리뷰: 설정이 켜져 있고 파일이 바뀌었으면 리뷰어가 자동으로 검토
+    const s = getSettings();
+    if (result && s.autoReview && (result.changedFiles || []).length) {
+      const reviewerId = s.reviewerId || 'qa';
+      if (reviewerId !== agentId && findAgent(reviewerId)) {
+        await review(reviewerId, agentId, projectName, result.changedFiles).catch(() => {});
+      }
+    }
+  }
+}
+
+// 짝꿍 리뷰: 리뷰어가 바뀐 파일을 "읽기만" 하고 검토 의견을 남긴다 (결과는 작업한 직원의 대화에 표시)
+async function review(reviewerId, workerId, projectName, files) {
+  const reviewer = findAgent(reviewerId);
+  const worker = findAgent(workerId);
+  if (!reviewer || !worker) throw new Error('없는 직원입니다');
+  const project = findProject(projectName);
+  const key = histKey(workerId, projectName);
+  const reviewKey = histKey(reviewerId, projectName) + '#review';
+  if (running.has(reviewKey)) throw new Error('이미 리뷰 중이에요');
+  checkBudget(reviewer);
+  const ctx = { agentId: workerId, projectName };
+  pushLog(key, { role: 'activity', content: `🔁 ${reviewer.name}이(가) 리뷰를 시작했어요: ${files.join(', ')}` }, ctx);
+  setRunning(reviewKey, new AbortController());
+  try {
+    const r = await runInProject({
+      agent: reviewer,
+      project,
+      readOnly: true,
+      message:
+        `${worker.name}이(가) 방금 아래 파일을 만들거나 고쳤어. 파일을 읽고 코드 리뷰를 해줘.\n` +
+        files.map((f) => `- ${f}`).join('\n') +
+        `\n\n형식:\n✅ 좋은 점 (1~2개)\n⚠️ 문제 (버그, 엣지 케이스, 보안) — 파일명:줄 근거와 함께\n💡 제안 (우선순위 순)\n마지막 줄: "판정: 통과" 또는 "판정: 수정 필요"`,
+      extraSystem: '지금은 코드 리뷰어 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.',
+      onEvent: (ev) => ev.kind === 'activity' && pushLog(key, { role: 'activity', content: `🔁 ${ev.text}` }, ctx),
+      requestApproval: async () => ({ approved: false, reason: '리뷰는 읽기 전용' }),
+    });
+    const rec = usage.record({ agentId: reviewerId, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
+    return pushLog(key, { role: 'review', reviewer: reviewer.name, content: r.text || '(리뷰 완료)', meta: `🔁 ${reviewer.name} 리뷰 · ` + metaLine(r.provider, r.model, r.usage, rec) }, ctx);
+  } catch (err) {
+    return pushLog(key, { role: 'review', reviewer: reviewer.name, content: '⚠️ 리뷰 실패: ' + err.message }, ctx);
+  } finally {
+    setRunning(reviewKey, null);
+  }
+}
+
+// ── 작업 보드 ────────────────────────────────────────────────────
+let tasks = [];
+const STATUSES = ['todo', 'doing', 'review', 'done'];
+const saveTasks = () => DIR && writeJson(path.join(DIR, 'tasks.json'), tasks);
+function tasksChanged() {
+  saveTasks();
+  bus.emit('tasks-changed');
+}
+function listTasks(projectName) {
+  return projectName ? tasks.filter((t) => t.project === projectName) : tasks;
+}
+function createTask({ project, title, desc, assigneeId, source }) {
+  findProject(project);
+  const t = String(title || '').trim().slice(0, 120);
+  if (!t) throw new Error('작업 제목을 입력하세요');
+  if (assigneeId && !findAgent(assigneeId)) throw new Error('없는 직원입니다');
+  const task = { id: randomUUID().slice(0, 8), project, title: t, desc: String(desc || '').trim().slice(0, 2000), status: 'todo', assigneeId: assigneeId || null, createdAt: Date.now(), source: source || null };
+  tasks.push(task);
+  tasksChanged();
+  return task;
+}
+function updateTask(id, patch) {
+  const task = tasks.find((x) => x.id === id);
+  if (!task) throw new Error('없는 작업이에요');
+  if (patch.status !== undefined) {
+    if (!STATUSES.includes(patch.status)) throw new Error('잘못된 상태');
+    task.status = patch.status;
+  }
+  if (patch.title !== undefined) task.title = String(patch.title).trim().slice(0, 120) || task.title;
+  if (patch.desc !== undefined) task.desc = String(patch.desc).trim().slice(0, 2000);
+  if (patch.assigneeId !== undefined) {
+    if (patch.assigneeId && !findAgent(patch.assigneeId)) throw new Error('없는 직원입니다');
+    task.assigneeId = patch.assigneeId || null;
+  }
+  tasksChanged();
+  return task;
+}
+function removeTask(id) {
+  tasks = tasks.filter((x) => x.id !== id);
+  tasksChanged();
+  return true;
+}
+// ▶ 실행: 담당 직원이 그 프로젝트에서 작업을 수행 → 끝나면 "검토"로 이동
+async function runTask(id) {
+  const task = tasks.find((x) => x.id === id);
+  if (!task) throw new Error('없는 작업이에요');
+  if (!task.assigneeId) throw new Error('담당자를 먼저 정하세요');
+  task.status = 'doing';
+  task.startedAt = Date.now();
+  tasksChanged();
+  const prompt = `[작업 보드 #${task.id}] ${task.title}` + (task.desc ? `\n\n${task.desc}` : '') + `\n\n이 작업을 수행하고, 끝나면 무엇을 했는지 3줄로 보고해줘.`;
+  try {
+    const r = await work(task.assigneeId, task.project, prompt, { taskId: task.id });
+    task.status = r.ok ? 'review' : 'todo';
+    task.result = String(r.entry?.content || '').slice(0, 1000);
+    task.changedFiles = r.changedFiles;
+    task.finishedAt = Date.now();
+    return task;
+  } catch (err) {
+    task.status = 'todo';
+    task.result = '⚠️ ' + err.message;
+    throw err;
+  } finally {
+    tasksChanged();
+  }
+}
+
+// ── 부서 회의 ────────────────────────────────────────────────────
+let meetings = [];
+const saveMeetings = () => DIR && writeJson(path.join(DIR, 'meetings.json'), meetings.slice(-100));
+function listMeetings() {
+  return [...meetings].reverse();
+}
+const leadOf = (dept) => (dept.members || [])[0] && findAgent(dept.members[0].id);
+
+async function meeting({ topic, departmentIds }) {
+  const t = String(topic || '').trim().slice(0, 2000);
+  if (!t) throw new Error('회의 안건을 입력하세요');
+  const depts = getDepartments().filter((d) => (departmentIds || []).includes(d.id));
+  if (depts.length < 2) throw new Error('부서를 2개 이상 고르세요');
+  const id = randomUUID().slice(0, 8);
+  const m = { id, topic: t, createdAt: Date.now(), status: 'running', opinions: [], summary: null, actions: [] };
+  meetings.push(m);
+  const emit = () => { saveLater('meetings', saveMeetings); bus.emit('meeting-progress', m); };
+  emit();
+
+  // 1) 각 부서 팀장이 동시에 의견 제출
+  await Promise.all(
+    depts.map(async (d) => {
+      const lead = leadOf(d);
+      if (!lead) return;
+      const op = { departmentId: d.id, dept: `${d.icon} ${d.name}`, agentId: lead.id, name: lead.name, text: null };
+      m.opinions.push(op);
+      emit();
+      try {
+        const r = await ask(lead,
+          `[부서 회의] 안건: ${t}\n참석 부서: ${depts.map((x) => x.name).join(', ')}\n\n` +
+          `${d.name} 관점에서 의견을 말해줘. 형식: 핵심 의견 2~3줄 → 우리 부서가 할 일 1~2개 → 다른 부서에 요청할 것 (있으면). 전체 6줄 이내.`, 600);
+        op.text = r.text;
+        op.meta = r.meta;
+      } catch (err) {
+        op.text = '⚠️ ' + err.message;
+      }
+      emit();
+    })
+  );
+
+  // 2) 기획팀장(없으면 첫 부서 팀장)이 정리
+  const chairDept = getDepartments().find((d) => d.id === 'planning') || depts[0];
+  const chair = leadOf(chairDept);
+  try {
+    const r = await ask(chair,
+      `[부서 회의 정리] 안건: ${t}\n\n` +
+      m.opinions.map((o) => `## ${o.dept} (${o.name})\n${o.text}`).join('\n\n') +
+      `\n\n위 의견을 회의록으로 정리해줘. 형식:\n📌 결정 사항 (2~4줄)\n⚖️ 의견이 갈린 부분 (있으면)\n✅ 액션 아이템 — 한 줄에 하나씩 정확히 "- [부서명] 할 일" 형식 (부서명은 ${depts.map((x) => x.name).join(', ')} 중 하나)`, 900);
+    m.summary = r.text;
+    m.summaryBy = `${chairDept.icon} ${chairDept.name} · ${chair.name}`;
+    m.summaryMeta = r.meta;
+    m.actions = parseActions(r.text, depts);
+  } catch (err) {
+    m.summary = '⚠️ 정리 실패: ' + err.message;
+  }
+  m.status = 'done';
+  emit();
+  return m;
+}
+
+// "- [개발팀] 로그인 API 만들기" → { departmentId, assigneeId, title }
+function parseActions(text, depts) {
+  const out = [];
+  for (const line of String(text || '').split('\n')) {
+    const mm = line.match(/^\s*[-*•]\s*\[([^\]]+)\]\s*(.+)$/);
+    if (!mm) continue;
+    const d = depts.find((x) => mm[1].includes(x.name) || x.name.includes(mm[1].trim()));
+    out.push({ departmentId: d?.id || null, assigneeId: d ? leadOf(d)?.id || null : null, dept: mm[1].trim(), title: mm[2].trim() });
+  }
+  return out;
+}
+
+// 회의 액션 아이템 → 작업 보드
+function meetingToTasks(meetingId, project) {
+  const m = meetings.find((x) => x.id === meetingId);
+  if (!m) throw new Error('없는 회의예요');
+  findProject(project);
+  const created = m.actions.map((a) =>
+    createTask({ project, title: a.title, desc: `회의 "${m.topic.slice(0, 60)}"에서 나온 할 일 (${a.dept})`, assigneeId: a.assigneeId, source: `meeting:${m.id}` })
+  );
+  m.sentTo = project;
+  saveMeetings();
+  bus.emit('meeting-progress', m);
+  return created;
+}
+
+module.exports = {
+  bus, init, flushAll,
+  listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
+  listProjects, createProject, findProject,
+  getHistory, clearHistory, chat, work, review, stop, busyKeys,
+  listApprovals, respondApproval,
+  listTasks, createTask, updateTask, removeTask, runTask,
+  meeting, listMeetings, meetingToTasks,
+  usageSummary, models: () => MODEL_OPTIONS,
+  _parseActions: parseActions,
+  _requestApproval: requestApproval, // 테스트용
+};

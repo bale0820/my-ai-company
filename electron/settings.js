@@ -97,17 +97,43 @@ function fieldStatus() {
 }
 
 // ── 일반 설정 ──────────────────────────────────────────────────────
+const DEFAULTS = {
+  claudeAuth: 'auto',
+  monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
+  autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
+  reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  remoteEnabled: false, // 폰 리모컨 서버
+  remotePort: 4321,
+};
+
+function newToken() {
+  return require('crypto').randomBytes(18).toString('base64url');
+}
+
+let cache = null; // 자주 읽으므로 메모리에 보관
 function getSettings() {
-  return { claudeAuth: 'auto', monthlyBudgetUsd: 0, ...readJson(settingsFile(), {}) };
+  if (!cache) {
+    cache = { ...DEFAULTS, ...readJson(settingsFile(), {}) };
+    if (!cache.remoteToken) {
+      cache.remoteToken = newToken(); // 폰 접속용 비밀 토큰 (처음 한 번 생성)
+      writeJson(settingsFile(), cache);
+    }
+  }
+  return { ...cache };
 }
 function setSettings(patch) {
   const next = { ...getSettings(), ...patch };
   if (!['auto', 'apikey', 'subscription'].includes(next.claudeAuth)) throw new Error('잘못된 연결 방식');
-  // 월 예산 (USD). 0이면 한도 없음
   next.monthlyBudgetUsd = Math.max(0, Number(next.monthlyBudgetUsd) || 0);
+  next.autoReview = !!next.autoReview;
+  next.remoteEnabled = !!next.remoteEnabled;
+  next.remotePort = Math.min(65535, Math.max(1024, parseInt(next.remotePort, 10) || DEFAULTS.remotePort));
+  next.reviewerId = String(next.reviewerId || DEFAULTS.reviewerId);
+  if (!next.remoteToken || String(next.remoteToken).length < 16) next.remoteToken = newToken();
   writeJson(settingsFile(), next);
+  cache = next;
   applyToProcessEnv();
-  return next;
+  return { ...next };
 }
 
 // ── 3. Claude 계정 로그인 (Claude Agent SDK에 들어 있는 claude 프로그램 사용) ──
@@ -186,6 +212,7 @@ function claudeLogout() {
 }
 
 module.exports = {
+  newToken,
   applyToProcessEnv,
   fieldStatus,
   saveValue,

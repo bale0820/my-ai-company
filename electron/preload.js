@@ -1,53 +1,73 @@
 // preload: 메인 프로세스 기능 중 "허락한 것만" 화면에 window.company 로 열어준다.
 const { contextBridge, ipcRenderer } = require('electron');
 
-// 메인 → 화면 이벤트 구독 (해제 함수를 돌려준다)
-function on(channel, cb) {
+const call = (channel, args) => ipcRenderer.invoke(channel, args);
+
+// 회사 이벤트 구독 (해제 함수를 돌려준다)
+function on(event, cb) {
+  const channel = 'company:' + event;
   const handler = (e, data) => cb(data);
   ipcRenderer.on(channel, handler);
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
 contextBridge.exposeInMainWorld('company', {
-  info: () => ipcRenderer.invoke('company:info'),
+  info: () => call('company:info'),
+  on, // on('agent-event' | 'approval-request' | 'approval-resolved' | 'busy-changed' | 'tasks-changed' | 'meeting-progress' | 'agents-changed' | 'projects-changed' | 'remote-changed', cb)
+
   agents: {
-    list: () => ipcRenderer.invoke('agents:list'),
-    history: (agentId, projectName) => ipcRenderer.invoke('agents:history', { agentId, projectName }),
-    chat: (agentId, message) => ipcRenderer.invoke('agents:chat', { agentId, message }),
-    work: (agentId, projectName, message) => ipcRenderer.invoke('agents:work', { agentId, projectName, message }),
-    stop: (agentId, projectName) => ipcRenderer.invoke('agents:stop', { agentId, projectName }),
-    setModel: (agentId, model) => ipcRenderer.invoke('agents:setModel', { agentId, model }),
-    onEvent: (cb) => on('agents:event', cb),
-  },
-  usage: {
-    summary: () => ipcRenderer.invoke('usage:summary'),
-  },
-  models: {
-    list: () => ipcRenderer.invoke('models:list'),
+    list: () => call('agents:list'),
+    history: (agentId, projectName) => call('agents:history', { agentId, projectName }),
+    clearHistory: (agentId, projectName) => call('agents:clearHistory', { agentId, projectName }),
+    chat: (agentId, message) => call('agents:chat', { agentId, message }),
+    work: (agentId, projectName, message) => call('agents:work', { agentId, projectName, message }),
+    stop: (agentId, projectName) => call('agents:stop', { agentId, projectName }),
+    busy: () => call('agents:busy'),
+    setModel: (agentId, model) => call('agents:setModel', { agentId, model }),
+    hire: (data) => call('agents:hire', data),
+    update: (agentId, patch) => call('agents:update', { agentId, patch }),
+    fire: (agentId) => call('agents:fire', { agentId }),
   },
   departments: {
-    list: () => ipcRenderer.invoke('departments:list'),
-    addTerm: (departmentId, term, meaning) => ipcRenderer.invoke('departments:addTerm', { departmentId, term, meaning }),
-    removeTerm: (departmentId, term) => ipcRenderer.invoke('departments:removeTerm', { departmentId, term }),
-  },
-  approvals: {
-    list: () => ipcRenderer.invoke('approval:list'),
-    respond: (id, approved, reason) => ipcRenderer.invoke('approval:respond', { id, approved, reason }),
-    onRequest: (cb) => on('approval:request', cb),
+    list: () => call('departments:list'),
+    addTerm: (departmentId, term, meaning) => call('departments:addTerm', { departmentId, term, meaning }),
+    removeTerm: (departmentId, term) => call('departments:removeTerm', { departmentId, term }),
   },
   projects: {
-    list: () => ipcRenderer.invoke('projects:list'),
-    create: (name) => ipcRenderer.invoke('projects:create', name),
+    list: () => call('projects:list'),
+    create: (name) => call('projects:create', { name }),
   },
+  approvals: {
+    list: () => call('approval:list'),
+    respond: (id, approved, reason) => call('approval:respond', { id, approved, reason }),
+  },
+  tasks: {
+    list: (project) => call('tasks:list', { project }),
+    create: (data) => call('tasks:create', data),
+    update: (id, patch) => call('tasks:update', { id, patch }),
+    remove: (id) => call('tasks:remove', { id }),
+    run: (id) => call('tasks:run', { id }),
+  },
+  meetings: {
+    list: () => call('meetings:list'),
+    start: (topic, departmentIds) => call('meetings:start', { topic, departmentIds }),
+    toTasks: (meetingId, project) => call('meetings:toTasks', { meetingId, project }),
+  },
+  usage: { summary: () => call('usage:summary') },
+  models: { list: () => call('models:list') },
   settings: {
-    get: () => ipcRenderer.invoke('settings:get'),
-    reloadEnv: () => ipcRenderer.invoke('settings:reloadEnv'),
-    saveValue: (name, value) => ipcRenderer.invoke('settings:saveValue', { name, value }),
-    set: (patch) => ipcRenderer.invoke('settings:set', patch),
+    get: () => call('settings:get'),
+    reloadEnv: () => call('settings:reloadEnv'),
+    saveValue: (name, value) => call('settings:saveValue', { name, value }),
+    set: (patch) => call('settings:set', patch),
   },
   claude: {
-    status: () => ipcRenderer.invoke('claude:status'),
-    login: () => ipcRenderer.invoke('claude:login'),
-    logout: () => ipcRenderer.invoke('claude:logout'),
+    status: () => call('claude:status'),
+    login: () => call('claude:login'),
+    logout: () => call('claude:logout'),
+  },
+  remote: {
+    status: () => call('remote:status'),
+    regenerateToken: () => call('remote:regenerateToken'),
   },
 });

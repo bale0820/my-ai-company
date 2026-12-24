@@ -3,8 +3,12 @@ import Settings from './Settings.jsx';
 import ApprovalCard from './ApprovalCard.jsx';
 import Glossary, { Highlight } from './Glossary.jsx';
 import UsageModal from './UsageModal.jsx';
+import HireModal from './HireModal.jsx';
+import TaskBoard from './TaskBoard.jsx';
+import MeetingRoom from './MeetingRoom.jsx';
+import { cleanError } from './util.js';
 
-const AVATAR = { planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
+export const AVATAR = { planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
 
 const api = window.company;
 
@@ -23,16 +27,19 @@ export default function App() {
   const [current, setCurrent] = useState(null); // 선택한 직원
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
-  const [busyKeys, setBusyKeys] = useState([]); // 작업 중인 "직원::프로젝트"
-  const [approvals, setApprovals] = useState([]); // 결재 대기 목록
+  const [busyKeys, setBusyKeys] = useState([]); // 작업 중인 "직원::프로젝트" (메인 프로세스가 알려줌)
+  const [approvals, setApprovals] = useState([]);
   const [newProject, setNewProject] = useState('');
   const [error, setError] = useState('');
-  const [showSettings, setShowSettings] = useState(false);
   const [departments, setDepartments] = useState([]);
-  const [showGlossary, setShowGlossary] = useState(false);
-  const [showUsage, setShowUsage] = useState(false);
   const [models, setModels] = useState([]);
   const [monthCost, setMonthCost] = useState(null);
+  const [tab, setTab] = useState('office'); // office | board | meeting
+  const [modal, setModal] = useState(null); // settings | usage | hire
+  const [hireDept, setHireDept] = useState(null);
+  const [showGlossary, setShowGlossary] = useState(false);
+  const [confirmFire, setConfirmFire] = useState(null);
+  const [toast, setToast] = useState('');
   const chatEnd = useRef(null);
   const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
@@ -49,25 +56,30 @@ export default function App() {
       setApprovals(await api.approvals.list());
       setDepartments(await api.departments.list());
       setModels(await api.models.list());
+      setBusyKeys(await api.agents.busy());
       refreshCost();
       const list = await api.agents.list();
       setAgents(list);
       if (list[0]) open(list[0], null);
     })();
 
-    // 직원 작업 진행 상황 (활동 기록) → 지금 보고 있는 화면이면 바로 추가
-    const offEvent = api.agents.onEvent(({ agentId, projectName, entry }) => {
-      const v = view.current;
-      if (v.agentId === agentId && (v.projectName || '') === (projectName || '')) {
-        setMessages((m) => [...m, entry]);
-      }
-    });
-    // 결재 요청 도착
-    const offApproval = api.approvals.onRequest((req) => setApprovals((a) => [...a, req]));
-    return () => {
-      offEvent();
-      offApproval();
-    };
+    const offs = [
+      // 대화 기록 한 줄 추가 (내 지시, 직원 답변, 활동, 리뷰) → 지금 보고 있는 화면이면 바로 표시
+      api.on('agent-event', ({ agentId, projectName, entry }) => {
+        const v = view.current;
+        if (v.agentId === agentId && (v.projectName || '') === (projectName || '')) setMessages((m) => [...m, entry]);
+        if (entry.role === 'assistant' || entry.role === 'review') refreshCost();
+      }),
+      api.on('approval-request', (req) => setApprovals((a) => [...a, req])),
+      api.on('approval-resolved', ({ id }) => setApprovals((a) => a.filter((x) => x.id !== id))),
+      api.on('busy-changed', setBusyKeys),
+      api.on('agents-changed', async () => {
+        refreshAgents();
+        setDepartments(await api.departments.list());
+      }),
+      api.on('projects-changed', async () => setProjects(await api.projects.list())),
+    ];
+    return () => offs.forEach((off) => off());
   }, []);
 
   // 중괄호 필수: 최신 브라우저는 scrollIntoView가 Promise를 돌려줘서, 그대로 return하면 React가 정리 함수로 착각한다
@@ -75,23 +87,27 @@ export default function App() {
     chatEnd.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, approvals]);
 
+  function flash(text) {
+    setToast(text);
+    setTimeout(() => setToast(''), 2500);
+  }
+
   async function refreshCost() {
     const u = await api.usage.summary();
     setMonthCost(u.apiCostUsd);
   }
 
-  async function changeModel(agentId, model) {
-    await api.agents.setModel(agentId, model);
-    await refreshAgents();
-  }
-
   async function refreshAgents() {
     const list = await api.agents.list();
     setAgents(list);
-    setCurrent((c) => (c ? list.find((a) => a.id === c.id) || c : c));
+    setCurrent((c) => (c ? list.find((a) => a.id === c.id) || list[0] : c));
   }
 
-  // 직원 + 프로젝트 조합으로 화면 열기
+  async function changeModel(agentId, model) {
+    await api.agents.setModel(agentId, model);
+  }
+
+  // 직원 + 프로젝트 조합으로 화면 열기 (기록은 파일에서 불러온다)
   async function open(agent, proj) {
     setCurrent(agent);
     setProject(proj);
@@ -105,50 +121,46 @@ export default function App() {
     try {
       const p = await api.projects.create(newProject);
       setNewProject('');
-      setProjects(await api.projects.list());
       if (current) open(current, p);
     } catch (err) {
       setError(cleanError(err));
     }
   }
 
+  // 보내면 끝: 내 메시지와 답변은 모두 agent-event로 들어온다
   async function send(e) {
     e.preventDefault();
     const text = input.trim();
     if (!text || !current || busy) return;
-    const k = currentKey;
-    const agentId = current.id;
-    const projectName = project?.name;
     setInput('');
-    setBusyKeys((b) => [...b, k]);
-    setMessages((m) => [...m, { role: 'user', content: text }]);
-
     try {
-      let entry;
-      if (projectName) {
-        entry = await api.agents.work(agentId, projectName, text); // 프로젝트 폴더에서 실제 작업
-      } else {
-        const r = await api.agents.chat(agentId, text); // 일반 대화
-        entry = { role: 'assistant', content: r.text, meta: r.meta };
-      }
-      if (view.current.agentId === agentId && (view.current.projectName || '') === (projectName || '')) {
-        setMessages((m) => [...m, entry]);
-      }
+      if (project) await api.agents.work(current.id, project.name, text);
+      else await api.agents.chat(current.id, text);
     } catch (err) {
-      setMessages((m) => [...m, { role: 'assistant', content: '⚠️ ' + cleanError(err) }]);
-    } finally {
-      setBusyKeys((b) => b.filter((x) => x !== k));
-      refreshCost();
+      flash('⚠️ ' + cleanError(err));
     }
   }
 
   async function respond(id, approved, reason) {
     await api.approvals.respond(id, approved, reason);
-    setApprovals((a) => a.filter((x) => x.id !== id));
-    setMessages((m) => [...m, { role: 'activity', content: approved ? '✅ CEO 승인' : `❌ CEO 반려${reason ? `: ${reason}` : ''}` }]);
   }
 
-  // 용어를 누르면 질문을 입력창에 채워 준다
+  async function clearHistory() {
+    await api.agents.clearHistory(current.id, project?.name || '');
+    setMessages([]);
+    flash('대화 기록을 지웠어요');
+  }
+
+  async function fire(agent) {
+    try {
+      await api.agents.fire(agent.id);
+      flash(`${agent.name} 퇴사 처리했어요`);
+    } catch (err) {
+      flash('⚠️ ' + cleanError(err));
+    }
+    setConfirmFire(null);
+  }
+
   function askTerm(term) {
     setInput(`"${term}"이(가) 뭐야? 우리 회사 일에 빗대서 쉽게 설명해줘`);
     inputRef.current?.focus();
@@ -169,13 +181,17 @@ export default function App() {
         <strong>{info?.name ?? '...'}</strong>
         <span className="sub">CEO 집무실</span>
         {approvals.length > 0 && <span className="inbox">📥 결재 대기 {approvals.length}</span>}
-        <button className="cost-btn" onClick={() => setShowUsage(true)} title="인건비 현황">
+        <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>
-        <button className="settings-btn" onClick={() => setShowSettings(true)}>⚙️ 설정</button>
+        <button className="settings-btn" onClick={() => setModal('settings')}>⚙️ 설정</button>
       </header>
-      {showUsage && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setShowUsage(false); refreshCost(); }} />}
-      {showSettings && <Settings onClose={() => setShowSettings(false)} onChanged={refreshAgents} />}
+      {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
+      {modal === 'settings' && <Settings agents={agents} onClose={() => setModal(null)} onChanged={refreshAgents} />}
+      {modal === 'hire' && (
+        <HireModal departments={departments} models={models} initialDept={hireDept} onClose={() => setModal(null)} onHired={(m) => flash(`🎉 ${m.name} 입사!`)} />
+      )}
+      {toast && <div className="global-toast">{toast}</div>}
 
       <div className="body">
         {/* 왼쪽: 프로젝트 */}
@@ -187,17 +203,10 @@ export default function App() {
           </form>
           {error && <p className="error">{error}</p>}
           <ul>
-            <li className={!project ? 'selected' : ''} onClick={() => current && open(current, null)}>
-              💬 일반 대화
-            </li>
+            <li className={!project ? 'selected' : ''} onClick={() => current && open(current, null)}>💬 일반 대화</li>
             {projects.length === 0 && <li className="empty">아직 프로젝트가 없어요</li>}
             {projects.map((p) => (
-              <li
-                key={p.path}
-                title={p.path}
-                className={project?.name === p.name ? 'selected' : ''}
-                onClick={() => current && open(current, p)}
-              >
+              <li key={p.path} title={p.path} className={project?.name === p.name ? 'selected' : ''} onClick={() => current && open(current, p)}>
                 📂 {p.name}
                 {approvals.some((a) => a.projectName === p.name) && <span className="dot" />}
               </li>
@@ -206,44 +215,69 @@ export default function App() {
           <p className="path">{info?.dir}</p>
         </aside>
 
-        {/* 가운데: 사무실 */}
+        {/* 가운데: 사무실 / 작업 보드 / 회의실 */}
         <main className="panel office">
-          <h2>🏢 사무실 <span className="muted small">부서를 눌러 팀장과 대화하세요</span></h2>
-          <div className="floors">
-            {departments.map((d) => (
-              <div key={d.id} className={'dept' + (dept?.id === d.id ? ' active' : '')}>
-                <div className="dept-head">
-                  <span className="dept-name">{d.icon} {d.name}</span>
-                  <span className="dept-terms">📖 {d.glossary.length}</span>
-                </div>
-                <p className="dept-mission">{d.mission}</p>
-                <div className="desks">
-                  {agents
-                    .filter((a) => a.departmentId === d.id)
-                    .map((a) => {
-                      const working = busyKeys.some((k) => k.startsWith(a.id + '::'));
-                      const waiting = approvals.some((x) => x.agentId === a.id);
-                      return (
-                        <button
-                          key={a.id}
-                          className={'desk' + (current?.id === a.id ? ' active' : '')}
-                          onClick={() => open(a, project)}
-                        >
-                          <div className="avatar">{AVATAR[d.id] || '🧑‍💻'}</div>
-                          <div className="name">{a.name}</div>
-                          <div className="role">{a.title}</div>
-                          <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
-                          <div className="model-tag">{a.modelLabel}</div>
-                          <div className={'status' + (waiting ? ' waiting' : working ? ' working' : '')}>
-                            {waiting ? '✋ 결재 대기' : working ? '작업 중...' : '대기 중'}
-                          </div>
-                        </button>
-                      );
-                    })}
-                </div>
-              </div>
-            ))}
+          <div className="tabs">
+            <button className={tab === 'office' ? 'on' : ''} onClick={() => setTab('office')}>🏢 사무실</button>
+            <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
+            <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
+            {tab === 'office' && (
+              <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
+            )}
           </div>
+
+          {tab === 'office' && (
+            <div className="floors">
+              {departments.map((d) => (
+                <div key={d.id} className={'dept' + (dept?.id === d.id ? ' active' : '')}>
+                  <div className="dept-head">
+                    <span className="dept-name">{d.icon} {d.name}</span>
+                    <span className="dept-terms">👥 {d.memberIds.length} · 📖 {d.glossary.length}</span>
+                  </div>
+                  <p className="dept-mission">{d.mission}</p>
+                  <div className="desks">
+                    {agents
+                      .filter((a) => a.departmentId === d.id)
+                      .map((a, idx) => {
+                        const working = busyKeys.some((k) => k.startsWith(a.id + '::'));
+                        const waiting = approvals.some((x) => x.agentId === a.id);
+                        return (
+                          <div key={a.id} className={'desk' + (current?.id === a.id ? ' active' : '')} onClick={() => open(a, project)}>
+                            {idx > 0 && (
+                              <button className="fire-btn" title="퇴사" onClick={(e) => { e.stopPropagation(); setConfirmFire(a); }}>✕</button>
+                            )}
+                            <div className="avatar">{AVATAR[d.id] || '🧑‍💻'}</div>
+                            <div className="name">{a.name}</div>
+                            <div className="role">{a.title}</div>
+                            <div className={'conn conn-' + a.activeProvider}>{PROVIDER_LABEL[a.activeProvider] || a.activeProvider}</div>
+                            <div className="model-tag">{a.modelLabel}</div>
+                            <div className={'status' + (waiting ? ' waiting' : working ? ' working' : '')}>
+                              {waiting ? '✋ 결재 대기' : working ? '작업 중...' : '대기 중'}
+                            </div>
+                            {confirmFire?.id === a.id && (
+                              <div className="confirm" onClick={(e) => e.stopPropagation()}>
+                                <span>{a.name} 퇴사?</span>
+                                <button className="danger" onClick={() => fire(a)}>퇴사</button>
+                                <button onClick={() => setConfirmFire(null)}>취소</button>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    <button className="desk hire" onClick={() => { setHireDept(d.id); setModal('hire'); }}>＋<div className="role">채용</div></button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {tab === 'board' && <TaskBoard projects={projects} agents={agents} departments={departments} initialProject={project?.name} busyKeys={busyKeys} onOpen={(agentId, projectName) => {
+            const a = agents.find((x) => x.id === agentId);
+            const p = projects.find((x) => x.name === projectName);
+            if (a && p) open(a, p);
+          }} />}
+
+          {tab === 'meeting' && <MeetingRoom departments={departments} agents={agents} projects={projects} onSentToBoard={() => { setTab('board'); flash('📋 작업 보드에 추가했어요'); }} />}
         </main>
 
         {/* 오른쪽: 채팅 + 결재 */}
@@ -257,9 +291,10 @@ export default function App() {
               </select>
             )}
             {dept && (
-              <button className={'glossary-btn' + (showGlossary ? ' on' : '')} onClick={() => setShowGlossary((s) => !s)}>
-                📖 용어집
-              </button>
+              <button className={'glossary-btn' + (showGlossary ? ' on' : '')} onClick={() => setShowGlossary((s) => !s)}>📖 용어집</button>
+            )}
+            {messages.length > 0 && !busy && (
+              <button className="glossary-btn" onClick={clearHistory} title="이 대화 기록 지우기 (새로 시작)">🧹</button>
             )}
           </h2>
           {showGlossary && dept && <Glossary department={dept} onAsk={askTerm} onChanged={updateGlossary} />}
@@ -272,7 +307,8 @@ export default function App() {
             )}
             {messages.map((m, i) => (
               <div key={i} className={'msg ' + m.role}>
-                {m.role === 'assistant' || m.role === 'note' ? (
+                {m.role === 'review' && <div className="review-head">🔁 {m.reviewer} 코드 리뷰</div>}
+                {m.role === 'assistant' || m.role === 'note' || m.role === 'review' ? (
                   <Highlight text={m.content} glossary={dept?.glossary} onAsk={askTerm} />
                 ) : (
                   m.content
@@ -280,10 +316,9 @@ export default function App() {
                 {m.meta && <div className="meta">{m.meta}</div>}
               </div>
             ))}
-            {myApprovals.map((a) => (
-              <ApprovalCard key={a.id} request={a} onRespond={respond} />
-            ))}
-            {otherApprovals > 0 && <p className="tip">다른 프로젝트에 결재 대기 {otherApprovals}건이 있어요 (빨간 점)</p>}
+            {busy && <div className="msg activity">⏳ 작업 중...</div>}
+            {myApprovals.map((a) => <ApprovalCard key={a.id} request={a} onRespond={respond} />)}
+            {otherApprovals > 0 && <p className="tip">다른 곳에 결재 대기 {otherApprovals}건이 있어요 (빨간 점)</p>}
             <div ref={chatEnd} />
           </div>
           <form onSubmit={send} className="row">
@@ -291,9 +326,7 @@ export default function App() {
               ref={inputRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder={
-                project ? `${project.name}에서 할 일 지시` : dept ? `${dept.name}에 질문하거나 지시하기` : '지시 내용 입력'
-              }
+              placeholder={project ? `${project.name}에서 할 일 지시` : dept ? `${dept.name}에 질문하거나 지시하기` : '지시 내용 입력'}
               disabled={!current}
             />
             {busy && project ? (
@@ -306,9 +339,4 @@ export default function App() {
       </div>
     </div>
   );
-}
-
-// IPC 에러 메시지 앞에 붙는 "Error invoking remote method ..." 제거
-function cleanError(err) {
-  return String(err?.message || err).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 }

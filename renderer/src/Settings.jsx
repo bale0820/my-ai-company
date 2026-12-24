@@ -9,7 +9,7 @@ const AUTH_OPTIONS = [
   { value: 'apikey', label: 'API 키', desc: '쓴 만큼 종량제 과금' },
 ];
 
-export default function Settings({ onClose, onChanged }) {
+export default function Settings({ onClose, onChanged, agents = [] }) {
   const [data, setData] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [msg, setMsg] = useState('');
@@ -47,6 +47,24 @@ export default function Settings({ onClose, onChanged }) {
     setData((d) => ({ ...d, fields }));
     flash('PC 환경변수를 다시 불러왔어요');
     onChanged();
+  }
+
+  const [remote, setRemote] = useState(null);
+  const [port, setPort] = useState('');
+  useEffect(() => {
+    api.remote.status().then(setRemote);
+    return api.on('remote-changed', setRemote);
+  }, []);
+
+  async function patch(p) {
+    const settings = await api.settings.set(p);
+    setData((d) => ({ ...d, settings }));
+    return settings;
+  }
+
+  async function regenerate() {
+    setRemote(await api.remote.regenerateToken());
+    flash('새 토큰을 만들었어요. 폰에서 QR을 다시 찍어 주세요');
   }
 
   async function setAuth(value) {
@@ -124,6 +142,56 @@ export default function Settings({ onClose, onChanged }) {
                 <span>{o.desc}</span>
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* 짝꿍 리뷰 */}
+        <section>
+          <h3>🔁 짝꿍 리뷰</h3>
+          <div className="card">
+            <label className="switch">
+              <input type="checkbox" checked={!!settings.autoReview} onChange={(e) => patch({ autoReview: e.target.checked })} />
+              <span>프로젝트 작업으로 파일이 바뀌면 리뷰어가 자동으로 코드 리뷰</span>
+            </label>
+            <div className="row" style={{ marginTop: 8 }}>
+              <span className="prefix">리뷰어</span>
+              <select value={settings.reviewerId} onChange={(e) => patch({ reviewerId: e.target.value })}>
+                {agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.title} ({a.modelLabel})</option>)}
+              </select>
+            </div>
+            <p className="hint">리뷰어는 파일을 읽기만 하고 고치지 않아요. 리뷰 결과는 작업한 직원의 대화에 보라색으로 표시돼요. 리뷰도 토큰을 쓰니 리뷰어는 Haiku나 Sonnet을 추천해요.</p>
+          </div>
+        </section>
+
+        {/* 폰 리모컨 */}
+        <section>
+          <h3>📱 폰 리모컨</h3>
+          <div className="card">
+            <label className="switch">
+              <input type="checkbox" checked={!!settings.remoteEnabled} onChange={(e) => patch({ remoteEnabled: e.target.checked })} />
+              <span>같은 Wi-Fi의 폰에서 결재·지시·작업 보드 사용</span>
+            </label>
+            <div className="row" style={{ marginTop: 8 }}>
+              <span className="prefix">포트</span>
+              <input type="number" value={port || settings.remotePort} onChange={(e) => setPort(e.target.value)} style={{ maxWidth: 110 }} />
+              <button disabled={!port || Number(port) === settings.remotePort} onClick={async () => { await patch({ remotePort: Number(port) }); setPort(''); }}>변경</button>
+            </div>
+            {remote?.error && <p className="error">⚠️ {remote.error}</p>}
+            {remote?.running && (
+              <div className="remote">
+                {remote.qr && <img src={remote.qr} alt="폰으로 찍을 QR 코드" className="qr" />}
+                <div>
+                  <p>📷 폰 카메라로 QR을 찍으면 바로 열려요.</p>
+                  {remote.urls.map((u) => <p key={u} className="preview url">{u.replace(/#t=.*/, '#t=••••')}</p>)}
+                  <p className="muted small">연결된 폰: {remote.clients}대</p>
+                  <button className="ghost small" onClick={regenerate}>🔑 토큰 새로 만들기 (기존 폰 접속 끊기)</button>
+                </div>
+              </div>
+            )}
+            <p className="hint">
+              ⚠️ 집 Wi-Fi처럼 믿을 수 있는 네트워크에서만 켜세요. 처음 켜면 Windows 방화벽 허용 창이 뜨는데 "개인 네트워크"만 허용하면 돼요.
+              밖(LTE)에서 접속하려면 별도 터널(예: Tailscale)이 필요해요.
+            </p>
           </div>
         </section>
 
