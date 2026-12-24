@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -41,7 +41,17 @@
       "shortcutName": "My AI Company"
     },
     "asarUnpack": [
-      "node_modules/@anthropic-ai/claude-agent-sdk-*/**"
+      "node_modules/@anthropic-ai/claude-agent-sdk-*/**",
+      "node_modules/npm/**"
+    ],
+    "extraResources": [
+      {
+        "from": "runtimes",
+        "to": "runtimes",
+        "filter": [
+          "**/*"
+        ]
+      }
     ]
   },
   "engines": {
@@ -51,8 +61,10 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.351",
     "@anthropic-ai/sdk": "^1.22.0",
     "@openai/codex-sdk": "^0.180.0",
+    "adm-zip": "^0.5.18",
     "dotenv": "^16.4.5",
     "express": "^4.21.0",
+    "npm": "^10.9.11",
     "openai": "^7.77.0",
     "qrcode": "^1.5.4",
     "tar": "^7.5.24"

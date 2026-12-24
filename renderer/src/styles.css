@@ -323,3 +323,20 @@ div.desk { cursor: pointer; }
 .review-box .op-body { margin-top: 6px; font-size: 12px; }
 .review-box .meta { font-size: 11px; opacity: .5; margin-top: 4px; }
 .app-log { background: #0b0c0e; color: #9ca3af; border-radius: 6px; padding: 8px; max-height: 200px; overflow: auto; font-size: 11px; white-space: pre-wrap; margin: 0; }
+.reqs { background: #14161a; border: 1px solid #2a2e36; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.reqs-head { display: flex; justify-content: space-between; align-items: center; }
+.reqs .link { background: none; border: 0; color: #93c5fd; cursor: pointer; font-size: 11px; }
+.req { display: grid; grid-template-columns: 160px 1fr auto; gap: 8px; align-items: center; font-size: 12px; }
+.req.no span:first-child { color: #fca5a5; }
+.req-actions { display: flex; gap: 4px; }
+.req-actions button { background: #3b82f6; color: #fff; border: 1px solid #3b82f6; border-radius: 6px; padding: 2px 8px; cursor: pointer; font-size: 11px; }
+.req-actions button.ghost { background: transparent; color: #b9bdc6; border-color: #333842; }
+.note-line { font-size: 12px; color: #b9bdc6; }
+.release-list { background: #14161a; border: 1px solid #2a2e36; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; }
+.asset { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; font-size: 12px; }
+.asset span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset.dim { opacity: .5; }
+.asset button { background: #3b82f6; color: #fff; border: 0; border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 11px; }
+.custom-cmd input { font-size: 12px; padding: 6px 8px; }
+.custom-cmd button { font-size: 12px; }
+.readme { background: #0f1114; border-radius: 6px; padding: 8px; font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow: auto; color: #b9bdc6; }

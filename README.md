@@ -120,6 +120,13 @@ npm run dev              # 개발 모드: 프로그램 창이 뜨고, 코드 고
 
 GitHub 토큰(선택)을 설정에 넣으면 검색 한도가 늘어난다.
 
+### v0.11 확장
+- **내장 런타임**: Node.js·npm(Electron을 Node 모드로 실행), Python 3.12(python-build-standalone, 빌드 때 포함) → 따로 설치 불필요
+- **모든 종류 실행**: Node / Python(가상환경 자동, streamlit·Django 감지) / Go / Rust / .NET / Gradle / Docker Compose / CMake / make / 직접 명령 / ⌨️ 터미널 창 실행
+- **🧾 준비물**: 필요한 도구를 PC에서 확인 → 없으면 winget 자동 설치 또는 설치 페이지
+- **🧭 AI 설치 안내**: 개발팀장이 README·설정 파일을 읽고 단계별 안내 + 준비/실행 명령 자동 입력
+- **🪟 설치 파일**: GitHub 릴리스의 .exe/.msi/.zip 받기 → zip 자동 해제 → 실행 (저장소 용량 3GB까지)
+
 ## 구조
 
 ```
@@ -127,6 +134,7 @@ electron/
 ├── main.js        # 프로그램 창, 화면 ↔ 회사 로직 연결 (IPC)
 ├── company.js     # 회사 핵심 로직 (대화, 작업, 결재, 회의, 작업 보드, 채용) — 화면·폰 공용
 ├── codex-engine.js # GPT 엔진 설치, ChatGPT 로그인
+├── runtimes.js    # 내장 Node·npm·Python, 도구 확인
 ├── market.js      # 🧰 앱 마켓 (GitHub 검색, 받기, 실행)
 ├── remote.js      # 📱 폰 리모컨 서버 (Express + SSE, 토큰 인증)
 ├── remote-page.html # 폰 화면

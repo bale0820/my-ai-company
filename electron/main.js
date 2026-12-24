@@ -7,6 +7,7 @@ const settings = require('./settings');
 const remote = require('./remote');
 const codexEngine = require('./codex-engine');
 const market = require('./market');
+const runtimes = require('./runtimes');
 
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
 
@@ -133,7 +134,37 @@ handle('market:search', ({ q, category, page }) => market.search({ q, category, 
 handle('market:install', ({ fullName, hint }) => market.install(fullName, { token: ghToken(), hint }));
 handle('market:list', () => market.listApps());
 handle('market:remove', ({ id }) => market.remove(id));
-handle('market:start', ({ id, script }) => market.start(id, script));
+handle('market:start', ({ id, option, custom }) => market.start(id, option, { custom }));
+handle('market:terminal', ({ id, option, custom }) => market.terminalCommand(id, option, { custom }));
+handle('market:requirements', async ({ id }) => {
+  const a = market.appInfo(id);
+  return runtimes.checkTools(a.needs || []);
+});
+handle('market:guide', async ({ id }) => {
+  const a = market.appInfo(id);
+  const tools = await runtimes.checkTools([...(a.needs || []), 'git']);
+  const guide = await company.guideFolder({ name: a.name || id, path: a.dir }, { tools });
+  market.saveGuide(id, guide);
+  return guide;
+});
+handle('market:releases', ({ fullName }) => market.releases(fullName, { token: ghToken() }));
+handle('market:downloadRelease', ({ fullName, asset, hint }) => market.downloadRelease(fullName, asset, { hint }));
+// 받은 설치 파일 / 프로그램 실행 (.exe는 Windows가 직접 실행, 처음엔 SmartScreen 경고가 뜰 수 있음)
+handle('market:launch', async ({ id, file }) => {
+  const full = market.resolveInApp(id, file);
+  const err = await shell.openPath(full);
+  if (err) throw new Error(err);
+  return true;
+});
+// 부족한 도구 설치: winget 명령을 보이는 터미널 창에서 실행 (사용자가 직접 보고 확인)
+handle('market:installTool', ({ toolId }) => {
+  const t = runtimes.TOOLS[toolId];
+  if (!t?.winget) throw new Error('자동 설치를 지원하지 않는 도구예요');
+  if (process.platform !== 'win32') return { opened: false, url: t.url };
+  require('child_process').spawn('cmd.exe', ['/c', 'start', `"${t.label} 설치"`, 'cmd', '/k', `winget install --id ${t.winget} -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 My AI Company에서 [다시 확인]을 누르세요.`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
+  return { opened: true };
+});
+handle('market:runtimes', () => runtimes.status());
 handle('market:stop', ({ id }) => market.stop(id));
 handle('market:logs', ({ id }) => market.getLogs(id));
 handle('market:toProject', ({ id }) => {
@@ -149,7 +180,7 @@ handle('market:review', async ({ id }) => {
 });
 handle('market:openFolder', ({ id }) => shell.openPath(market.appInfo(id).dir));
 handle('market:openUrl', ({ url, title }) => openAppWindow(url, title));
-handle('market:openExternal', ({ url }) => /^https:\/\/(github\.com|[\w.-]+)\//.test(url) && shell.openExternal(url));
+handle('market:openExternal', ({ url }) => /^https:\/\/[\w.-]+\//.test(String(url)) && shell.openExternal(url));
 
 // 받은 앱을 띄우는 창: 격리(sandbox) · Node 접근 차단 · 다른 사이트로 이동하면 기본 브라우저로
 const appWindows = new Map();
@@ -213,6 +244,7 @@ app.whenReady().then(async () => {
   settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
   market.init(COMPANY_DIR);
+  runtimes.init({ resourcesPath: process.resourcesPath, userDataDir: app.getPath('userData'), execPath: process.execPath }); // 내장 Node·npm·Python 준비
   codexEngine.init(app.getPath('userData'));
   codexEngine.publish(); // GPT 엔진 위치 알리기
   process.env.MYCO_GPT_SCRATCH = path.join(app.getPath('userData'), 'gpt-chat');

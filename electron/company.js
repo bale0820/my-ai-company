@@ -401,7 +401,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🗣️ 회의실: 여러 부서 동시 의견 → 기획팀장 정리 → 작업 보드로 보내기
 - 💰 현황판: 비용, 캐시 절약, 직원별 모델, 월 예산
 - 📖 용어집: 부서 전문용어, 누르면 질문
-- 🧰 앱 마켓: GitHub 프로그램 검색 → 받기 → 🔍 AI 보안 검토 → ▶ 실행(웹 앱은 격리된 창) · 📂 프로젝트로 가져오기
+- 🧰 앱 마켓: GitHub 검색 → 소스 받기 또는 🪟 설치 파일(.exe/.msi/.zip) 받기 → 🧾 준비물 확인(없는 도구는 자동 설치/설치 페이지) → 🧭 AI 설치 안내 → 🔍 AI 보안 검토 → ▶ 실행. Node.js·npm·Python은 내장
 - 🧹: 대화 기록 지우기`;
 
 // 비서실장은 질문할 때마다 최신 회사 현황을 함께 받는다 (시스템 프롬프트는 그대로 둬서 캐싱 유지)
@@ -543,6 +543,34 @@ async function reviewFolder({ name, path: dir }) {
   const rec = usage.record({ agentId: reviewer.id, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
   const m = String(r.text || '').match(/판정:\s*(안전|주의|위험)/);
   return { verdict: m ? m[1] : '주의', text: r.text || '(검토 결과 없음)', reviewer: reviewer.name, at: Date.now(), meta: metaLine(r.provider, r.model, r.usage, rec) };
+}
+
+// 🧭 받은 프로그램의 설치·실행 방법을 직원이 읽고 쉬운 말로 안내 (읽기 전용)
+async function guideFolder({ name, path: dir }, { platform = process.platform, tools = [] } = {}) {
+  const guide = findAgent('dev') || findAgent(getSettings().reviewerId) || agents[0];
+  checkBudget(guide);
+  const toolLine = tools.map((t) => `${t.label}: ${t.ok ? `있음 (${t.version || ''})` : '없음'}`).join(', ');
+  const r = await runInProject({
+    agent: guide,
+    project: { name, path: dir },
+    readOnly: true,
+    message:
+      `이 폴더는 GitHub에서 받은 다른 사람의 프로그램이야. CEO(초보자)가 이걸 ${platform === 'win32' ? 'Windows' : platform} PC에서 실행할 수 있게 안내해줘.\n` +
+      `README, package.json, requirements.txt 같은 파일을 읽어 (node_modules 제외).\n` +
+      `참고: 우리 프로그램에는 Node.js·npm과 Python이 내장되어 있어서 따로 설치할 필요 없어. PC 도구 상태: ${toolLine || '확인 안 됨'}\n\n` +
+      `형식 (짧고 쉬운 말로):\n🎯 이 프로그램은: (1줄)\n🧰 준비물: 더 설치해야 할 것과 이유 (없으면 "추가 설치 없음")\n📋 순서: 번호 매긴 단계 (명령어는 그대로)\n⚠️ 주의할 점\n` +
+      `마지막 두 줄은 정확히 이 형식 (앱 폴더 안에서 실행할 한 줄 명령, 없으면 "없음"):\n준비 명령: <설치 명령>\n실행 명령: <실행 명령>`,
+    extraSystem: '지금은 설치 안내 담당이다. 파일은 읽기만 하고 절대 수정하지 않는다.',
+    onEvent: () => {},
+    requestApproval: async () => ({ approved: false, reason: '안내는 읽기 전용' }),
+  });
+  const rec = usage.record({ agentId: guide.id, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
+  const pick = (label) => {
+    const m = String(r.text || '').match(new RegExp(`${label}\\s*[:：]\\s*\`?([^\\n\`]+)\`?`));
+    const v = m ? m[1].trim() : '';
+    return v && v !== '없음' ? v : null;
+  };
+  return { text: r.text || '(안내 없음)', setup: pick('준비 명령'), cmd: pick('실행 명령'), by: guide.name, at: Date.now(), meta: metaLine(r.provider, r.model, r.usage, rec) };
 }
 
 // ── 작업 보드 ────────────────────────────────────────────────────
@@ -705,7 +733,7 @@ module.exports = {
   getHistory, clearHistory, chat, work, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
-  meeting, listMeetings, meetingToTasks, reviewFolder,
+  meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,
   projectsDir: () => PROJECTS_DIR,
   usageSummary, models: () => MODEL_OPTIONS,
   _parseActions: parseActions,
