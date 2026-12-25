@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -74,6 +74,7 @@
     "dotenv": "^16.4.5",
     "electron-updater": "^6.8.11",
     "express": "^4.21.0",
+    "isomorphic-git": "^1.45.16",
     "npm": "^10.9.11",
     "openai": "^7.77.0",
     "qrcode": "^1.5.4",

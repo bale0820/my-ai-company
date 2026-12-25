@@ -34,7 +34,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -48,6 +48,27 @@ handle('agents:list', () => company.listAgents());
 handle('departments:list', () => company.listDepartments());
 handle('departments:addTerm', ({ departmentId, term, meaning }) => company.addTerm(departmentId, term, meaning));
 handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(departmentId, term));
+// 🕰️ 버전 기록
+handle('versions:list', async ({ projectName }) => {
+  const p = company.findProject(projectName);
+  return { commits: await company.versions.list(p), pending: await company.versions.pending(p) };
+});
+handle('versions:changes', ({ projectName, sha }) => company.versions.changes(company.findProject(projectName), sha));
+handle('versions:snapshot', async ({ projectName }) => {
+  const r = await company.versions.snapshot(company.findProject(projectName), '💾 직접 저장');
+  company.bus.emit('versions-changed', { projectName });
+  return r;
+});
+handle('versions:restore', async ({ projectName, sha }) => {
+  const r = await company.versions.restore(company.findProject(projectName), sha);
+  company.bus.emit('versions-changed', { projectName });
+  try {
+    const run = market.appInfo('p:' + projectName).running; // 실행 중이면 미리보기 새로고침
+    if (run?.url) market.bus.emit('app-reload', { id: 'p:' + projectName, url: run.url });
+  } catch {}
+  return r;
+});
+handle('agents:reask', ({ agentId }) => company.reask(agentId));
 handle('agents:setModel', ({ agentId, model }) => company.setModel(agentId, model));
 handle('agents:hire', (args) => company.hire(args));
 handle('agents:update', ({ agentId, patch }) => company.updateMember(agentId, patch));

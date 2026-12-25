@@ -393,3 +393,25 @@ div.desk { cursor: pointer; }
 .modal button.link.danger { color: #f87171; }
 .modal button.link:hover { text-decoration: underline; }
 .hint code, .modal code { background: #23272f; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+.reask-btn { margin-top: 6px; background: #1e293b; border: 1px solid #334155; color: #93c5fd; border-radius: 6px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.reask-btn:hover { background: #1e3a8a; color: #fff; }
+/* 🕰️ 기록 */
+.history { display: flex; flex-direction: column; gap: 8px; }
+.ver-list { display: flex; flex-direction: column; gap: 4px; }
+.ver-item { background: #15181d; border: 1px solid #2a2e36; border-radius: 8px; }
+.ver-item.latest { border-color: #1e40af; }
+.ver-item.pending { border-color: #854d0e; background: #1c1710; padding-bottom: 6px; }
+.ver-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; cursor: pointer; font-size: 13px; }
+.ver-msg { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ver-dot, .dot-y { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.ver-dot.a { background: #22c55e; } .ver-dot.b { background: #64748b; } .ver-dot.r { background: #f59e0b; } .dot-y { background: #eab308; }
+.ver-body { padding: 0 10px 10px 27px; display: flex; flex-direction: column; gap: 8px; }
+.ver-files { font-family: ui-monospace, Consolas, monospace; font-size: 12px; max-height: 200px; overflow: auto; padding: 0 10px; }
+.ver-item .ver-body .ver-files { padding: 0; }
+.ver-file .k { display: inline-block; width: 14px; font-weight: bold; }
+.ver-file.added { color: #86efac; } .ver-file.modified { color: #fcd34d; } .ver-file.deleted { color: #fca5a5; }
+.restore-btn { align-self: flex-start; background: #1f2937; border: 1px solid #f59e0b; color: #fcd34d; border-radius: 6px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
+.restore-btn:hover { background: #78350f; color: #fff; }
+.warn-text { color: #fcd34d; font-size: 12px; flex: 1; }
+.ver-body button.danger { background: #b91c1c; color: #fff; border: 0; border-radius: 6px; padding: 4px 12px; cursor: pointer; }
+.ver-body button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; border-radius: 6px; padding: 4px 12px; cursor: pointer; }

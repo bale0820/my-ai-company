@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('company', {
     history: (agentId, projectName) => call('agents:history', { agentId, projectName }),
     clearHistory: (agentId, projectName) => call('agents:clearHistory', { agentId, projectName }),
     chat: (agentId, message) => call('agents:chat', { agentId, message }),
+    reask: (agentId) => call('agents:reask', { agentId }),
     work: (agentId, projectName, message) => call('agents:work', { agentId, projectName, message }),
     stop: (agentId, projectName) => call('agents:stop', { agentId, projectName }),
     busy: () => call('agents:busy'),
@@ -74,6 +75,12 @@ contextBridge.exposeInMainWorld('company', {
     cancelPull: (model) => call('local:cancelPull', { model }),
     remove: (model) => call('local:remove', { model }),
     share: (on) => call('local:share', { on }),
+  },
+  versions: {
+    list: (projectName) => call('versions:list', { projectName }),
+    changes: (projectName, sha) => call('versions:changes', { projectName, sha }),
+    snapshot: (projectName) => call('versions:snapshot', { projectName }),
+    restore: (projectName, sha) => call('versions:restore', { projectName, sha }),
   },
   knowledge: {
     list: (query) => call('knowledge:list', { query }),

@@ -131,6 +131,11 @@ export default function LocalAI({ settings, patch, flash }) {
       )}
 
       <label className="switch" style={{ marginTop: 8 }}>
+        <input type="checkbox" checked={!!settings.autoRoute} onChange={(e) => patch({ autoRoute: e.target.checked })} />
+        <span>🔀 <b>자동 분배</b>: 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답하기 (0원)</span>
+      </label>
+      {settings.autoRoute && <p className="hint" style={{ marginTop: -4 }}>답이 부족하면 답변 아래 <b>☁️ 원래 모델로 다시 묻기</b>를 누르세요. 프로젝트 작업은 항상 원래 모델이 해요.</p>}
+      <label className="switch">
         <input type="checkbox" checked={!!settings.knowledgeForAll} onChange={(e) => patch({ knowledgeForAll: e.target.checked })} />
         <span>📚 지식 창고를 Claude·GPT 직원에게도 사용 (관련 메모만큼 입력 토큰이 조금 늘어요)</span>
       </label>

@@ -9,6 +9,8 @@ const { DEFAULT_DEPARTMENTS } = require('../src/departments');
 const { askLLM, resolveProvider, trimHistory } = require('../src/llm');
 const { allModels, isKnownModel, modelLabel } = require('../src/pricing');
 const knowledge = require('./knowledge');
+const { classify } = require('../src/router');
+const versions = require('./versions');
 const usage = require('./usage');
 const { runInProject } = require('./work');
 
@@ -50,6 +52,7 @@ function init({ companyDir, settingsGetter }) {
   if (settingsGetter) getSettings = settingsGetter;
   loadDepartments();
   usage.init(DIR);
+  versions.init(DIR);
   sessions = readJson(path.join(DIR, 'sessions.json'), {});
   tasks = readJson(path.join(DIR, 'tasks.json'), []);
   meetings = readJson(path.join(DIR, 'meetings.json'), []);
@@ -414,6 +417,8 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🧰 앱 마켓: GitHub 검색 → 소스 받기 또는 🪟 설치 파일(.exe/.msi/.zip) 받기 → 🧾 준비물 확인(없는 도구는 자동 설치/설치 페이지) → 🧭 AI 설치 안내 → 🔍 AI 보안 검토 → ▶ 실행. Node.js·npm·Python은 내장
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
 - 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI에서 Ollama 엔진 설치 → 추천 모델 받기 → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC의 사내 AI 주소를 넣어서 같이 쓸 수 있음
+- 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
+- 🕰️ 기록: 직원이 프로젝트에서 일하기 전후로 자동 저장 지점. 🕰️ 기록 탭에서 바뀐 파일 보기, ⏪ 이 시점으로 되돌리기, 💾 지금 저장. PC에 Git 없어도 됨, 원래 .git은 안 건드림
 - 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)
 - 🧹: 대화 기록 지우기`;
 
@@ -426,7 +431,7 @@ function withSnapshot(messages) {
 }
 
 // ── 일반 대화 ────────────────────────────────────────────────────
-async function chat(agentId, message) {
+async function chat(agentId, message, { forceOriginal = false, reask = false } = {}) {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
   const key = histKey(agentId, '');
@@ -443,34 +448,63 @@ async function chat(agentId, message) {
       return pushLog(key, { role: 'assistant', content: '⚠️ ' + err.message }, { agentId });
     }
   }
-  checkBudget(agent);
-  pushLog(key, { role: 'user', content: message }, { agentId });
+  if (!reask) pushLog(key, { role: 'user', content: message }, { agentId });
   setRunning(key, new AbortController());
   try {
-    // 📚 지식 창고: 사내 AI 직원은 항상, 다른 직원은 설정에서 켰을 때만 (Claude·GPT는 메모만큼 입력 토큰이 늘어난다)
-    const useKb = resolveProvider(agent.provider) === 'local' || getSettings().knowledgeForAll;
+    // 🔀 자동 분배: 쉬운 질문은 사내 AI가 같은 직원 역할로 대신 답한다 (0원)
+    const isLocalAgent = resolveProvider(agent.provider) === 'local';
+    let route = null;
+    if (!forceOriginal && !isLocalAgent && getSettings().autoRoute && process.env.MYCO_LOCAL_MODEL) {
+      route = await classify(message, (a) => askLLM({ provider: 'local', model: 'local:auto', ...a }));
+    }
+    let useLocal = route?.level === 'easy';
+    if (!useLocal) checkBudget(agent);
+    // 📚 지식 창고: 사내 AI가 답할 때는 항상, Claude·GPT는 설정에서 켰을 때만 (메모만큼 입력 토큰이 늘어난다)
+    const useKb = isLocalAgent || useLocal || getSettings().knowledgeForAll;
     const kb = useKb ? await knowledge.contextFor(message) : { block: '', count: 0 };
-    const result = await askLLM({
-      provider: agent.provider,
-      model: agent.model,
+    const request = (local) => askLLM({
+      provider: local ? 'local' : agent.provider,
+      model: local ? 'local:auto' : agent.model,
       system: agent.system,
       // 최근 10개만 보낸다 (오래된 대화까지 매번 보내면 입력 토큰이 계속 쌓인다)
       messages: (() => {
         const msgs = trimHistory(getLog(key).filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, content }) => ({ role, content })), 10);
+        while (msgs.length > 1 && msgs[msgs.length - 1].role !== 'user') msgs.pop(); // 다시 묻기: 사내 AI의 답은 빼고 질문으로 끝나게
         const out = isChief(agent) ? withSnapshot(msgs) : msgs.map((m) => ({ ...m }));
         if (kb.block) out[out.length - 1].content = kb.block + out[out.length - 1].content;
         return out;
       })(),
       maxTokens: 1024,
     });
+    let result;
+    let note = '';
+    if (useLocal) {
+      try {
+        result = await request(true);
+        if (!result.text) throw new Error('빈 답변');
+      } catch {
+        useLocal = false; // 사내 AI가 실패하면 원래 모델로
+        note = '🔀 사내 AI 응답 실패 → 원래 모델 · ';
+        checkBudget(agent);
+      }
+    }
+    if (!useLocal) result = await request(false);
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage });
-    const meta = metaLine(result.provider, result.model, result.usage, rec) + (kb.count ? ` · 📚 메모 ${kb.count}개 참고` : '');
-    return pushLog(key, { role: 'assistant', content: result.text, meta }, { agentId });
+    const routeNote = useLocal ? `🔀 쉬운 질문 → 사내 AI가 대신 답함 (${route.by === 'rule' ? '규칙' : 'AI'} 판단) · ` : note;
+    const meta = routeNote + metaLine(result.provider, result.model, result.usage, rec) + (kb.count ? ` · 📚 메모 ${kb.count}개 참고` : '');
+    return pushLog(key, { role: 'assistant', content: result.text, meta, ...(useLocal ? { routed: true, original: modelLabel(agent.model) } : {}) }, { agentId });
   } catch (err) {
     return pushLog(key, { role: 'assistant', content: '⚠️ ' + err.message }, { agentId });
   } finally {
     setRunning(key, null);
   }
+}
+
+// 🔀 사내 AI가 대신 답한 질문을 원래 모델(Claude·GPT)로 다시 묻기
+async function reask(agentId) {
+  const last = [...getLog(histKey(agentId, ''))].reverse().find((m) => m.role === 'user');
+  if (!last) throw new Error('다시 물을 질문이 없어요');
+  return chat(agentId, last.content, { forceOriginal: true, reask: true });
 }
 
 // ── 프로젝트에서 일하기 (+ 자동 짝꿍 리뷰) ─────────────────────────
@@ -487,6 +521,9 @@ async function work(agentId, projectName, message, { taskId } = {}) {
   const abortController = new AbortController();
   setRunning(key, abortController);
   let result = null;
+  const short = String(message).replace(/\s+/g, ' ').slice(0, 60);
+  // 🕰️ 작업 전 저장 지점: 지금까지의 상태(내가 직접 고친 것 포함)를 남긴다
+  await versions.snapshot(project, `📸 작업 전 · ${agent.name}: ${short}`).catch(() => null);
   try {
     result = await runInProject({
       agent,
@@ -505,6 +542,14 @@ async function work(agentId, projectName, message, { taskId } = {}) {
     const entry = pushLog(key, { role: 'assistant', content: '⚠️ ' + (abortController.signal.aborted ? '작업을 중지했어요' : err.message) }, ctx);
     return { entry, changedFiles: [], ok: false };
   } finally {
+    // 🕰️ 작업 후 저장 지점: 바뀐 파일이 있으면 남기고, 🕰️ 기록 탭에서 되돌릴 수 있게 한다
+    try {
+      const snap = await versions.snapshot(project, `✅ ${agent.name}: ${short}`);
+      if (snap) {
+        pushLog(key, { role: 'note', content: `🕰️ 저장 지점을 만들었어요 (파일 ${snap.files.length}개 변경). 결과가 이상하면 🕰️ 기록 탭에서 작업 전으로 되돌릴 수 있어요.` }, ctx);
+        bus.emit('versions-changed', { projectName });
+      }
+    } catch {}
     setRunning(key, null);
     // 짝꿍 리뷰: 설정이 켜져 있고 파일이 바뀌었으면 리뷰어가 자동으로 검토
     const s = getSettings();
@@ -761,7 +806,7 @@ module.exports = {
   bus, init, flushAll,
   listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
   listProjects, createProject, findProject,
-  getHistory, clearHistory, chat, work, review, stop, busyKeys,
+  getHistory, clearHistory, chat, reask, work, versions, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,

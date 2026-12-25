@@ -9,6 +9,7 @@ import MeetingRoom from './MeetingRoom.jsx';
 import Market from './Market.jsx';
 import ProjectRun from './ProjectRun.jsx';
 import Knowledge from './Knowledge.jsx';
+import History from './History.jsx';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -288,6 +289,7 @@ export default function App() {
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
+            <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {tab === 'office' && (
               <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
@@ -362,6 +364,8 @@ export default function App() {
             />
           )}
 
+          {tab === 'history' && <History project={project} flash={flash} />}
+
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 
           {tab === 'meeting' && <MeetingRoom departments={departments} agents={agents} projects={projects} onSentToBoard={() => { setTab('board'); flash('📋 작업 보드에 추가했어요'); }} />}
@@ -401,6 +405,11 @@ export default function App() {
                   m.content
                 )}
                 {m.meta && <div className="meta">{m.meta}</div>}
+                {m.routed && i === messages.length - 1 && !project && (
+                  <button className="reask-btn" disabled={busy} onClick={() => api.agents.reask(current.id).catch((e) => flash('⚠️ ' + cleanError(e)))}>
+                    ☁️ {m.original}로 다시 묻기
+                  </button>
+                )}
                 {m.role === 'assistant' && !m.content.startsWith('⚠️') && !m.content.startsWith('📌') && (
                   <button className="pin-btn" title="📚 지식 창고에 저장 (다음부터 참고)" onClick={() => pin(i)}>📌</button>
                 )}
