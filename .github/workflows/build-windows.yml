@@ -41,7 +41,15 @@ jobs:
           Remove-Item python.tar.gz
           & runtimes/python/python.exe --version
 
-      - run: npm run dist
+      # 빌드 + GitHub 릴리스로 게시 (설치된 프로그램이 여기서 새 버전을 확인한다)
+      - name: Build and publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git log -1 --pretty=%B | Out-File -Encoding utf8 release-notes.md
+          npm run build:ui
+          npx electron-builder --win --publish always "-c.releaseInfo.releaseNotesFile=release-notes.md"
 
       # 설치 파일에 Claude 실행 파일이 제대로 들어갔는지 확인 (없으면 빌드 실패)
       - name: Verify bundled Claude binary
@@ -68,9 +76,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: MyAICompany-windows
-          path: release/*.exe
-
-      - if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: release/*.exe
+          path: |
+            release/*.exe
+            release/latest.yml

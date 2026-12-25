@@ -102,6 +102,23 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
     gptRefresh();
   }
 
+  // 🔄 업데이트
+  const [upd, setUpd] = useState(null);
+  useEffect(() => {
+    api.update.status().then(setUpd);
+    return api.on('update-status', setUpd);
+  }, []);
+  const UPDATE_TEXT = {
+    dev: '개발 모드에서는 업데이트를 확인하지 않아요',
+    idle: '아직 확인 전이에요',
+    checking: '확인 중...',
+    latest: '최신 버전이에요 ✅',
+    available: '새 버전이 있어요!',
+    downloading: '받는 중...',
+    downloaded: '받기 완료 · 재시작하면 설치돼요',
+    error: '확인 실패',
+  };
+
   async function patch(p) {
     const settings = await api.settings.set(p);
     setData((d) => ({ ...d, settings }));
@@ -196,6 +213,40 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
                 <span>{o.desc}</span>
               </button>
             ))}
+          </div>
+        </section>
+
+        {/* 업데이트 */}
+        <section>
+          <h3>🔄 업데이트</h3>
+          <div className="card">
+            {upd && (
+              <>
+                <p>
+                  현재 <b>v{upd.current}</b>
+                  {upd.latest && upd.latest !== upd.current && <> → 최신 <b>v{upd.latest}</b></>} · {UPDATE_TEXT[upd.status] || upd.status}
+                  {upd.status === 'downloading' && ` ${upd.percent}%`}
+                </p>
+                {upd.status === 'downloading' && <div className="bar"><div className="fill" style={{ width: upd.percent + '%' }} /></div>}
+                {upd.error && <p className="error">⚠️ {upd.error}</p>}
+                {upd.notes && (upd.status === 'available' || upd.status === 'downloaded') && <pre className="readme">{upd.notes}</pre>}
+                <div className="row-btns">
+                  {['idle', 'latest', 'error'].includes(upd.status) && <button className="ghost" onClick={() => api.update.check()}>지금 확인</button>}
+                  {upd.status === 'available' && <button onClick={() => api.update.download().catch((e) => flash('⚠️ ' + e.message))}>⬇️ 받기</button>}
+                  {upd.status === 'downloaded' && <button onClick={() => api.update.install()}>✨ 재시작해서 설치</button>}
+                </div>
+              </>
+            )}
+            <details className="hint">
+              <summary>비공개 저장소라서 GitHub 토큰이 필요해요 (처음 한 번)</summary>
+              <ol className="steps">
+                <li>github.com → 오른쪽 위 프로필 → Settings → Developer settings → Personal access tokens → <b>Fine-grained tokens</b> → Generate new token</li>
+                <li>Repository access: <b>Only select repositories</b> → <code>my-ai-company</code></li>
+                <li>Permissions → Repository permissions → <b>Contents: Read-only</b> (다른 권한은 주지 마세요)</li>
+                <li>만든 토큰을 아래 <b>API 키 · 환경변수</b>의 <b>GitHub 토큰</b> 칸에 넣고 저장 → 위의 <b>지금 확인</b></li>
+              </ol>
+              <p>토큰은 Windows 보안 저장소로 암호화돼서 이 PC에만 저장돼요. 저장소를 Public으로 바꾸면 토큰 없이도 돼요.</p>
+            </details>
           </div>
         </section>
 

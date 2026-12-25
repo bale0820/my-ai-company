@@ -127,6 +127,12 @@ GitHub 토큰(선택)을 설정에 넣으면 검색 한도가 늘어난다.
 - **🧭 AI 설치 안내**: 개발팀장이 README·설정 파일을 읽고 단계별 안내 + 준비/실행 명령 자동 입력
 - **🪟 설치 파일**: GitHub 릴리스의 .exe/.msi/.zip 받기 → zip 자동 해제 → 실행 (저장소 용량 3GB까지)
 
+## 🔄 자동 업데이트 (v0.12)
+
+- 빌드할 때마다 GitHub Actions가 **GitHub 릴리스**(`v버전`)로 설치 파일과 `latest.yml`을 게시
+- 프로그램이 켜진 뒤 15초, 이후 6시간마다 새 버전 확인 → 상단 **🔄 받기** → **✨ 재시작해서 설치**
+- 비공개 저장소라서 ⚙️ 설정의 **GitHub 토큰**(Fine-grained, 이 저장소만, Contents: Read-only)이 필요. 저장소를 Public으로 바꾸면 토큰 불필요
+
 ## 구조
 
 ```
@@ -135,6 +141,7 @@ electron/
 ├── company.js     # 회사 핵심 로직 (대화, 작업, 결재, 회의, 작업 보드, 채용) — 화면·폰 공용
 ├── codex-engine.js # GPT 엔진 설치, ChatGPT 로그인
 ├── runtimes.js    # 내장 Node·npm·Python, 도구 확인
+├── updater.js     # 🔄 자동 업데이트 (electron-updater + GitHub 릴리스)
 ├── market.js      # 🧰 앱 마켓 (GitHub 검색, 받기, 실행)
 ├── remote.js      # 📱 폰 리모컨 서버 (Express + SSE, 토큰 인증)
 ├── remote-page.html # 폰 화면

@@ -340,3 +340,9 @@ div.desk { cursor: pointer; }
 .custom-cmd input { font-size: 12px; padding: 6px 8px; }
 .custom-cmd button { font-size: 12px; }
 .readme { background: #0f1114; border-radius: 6px; padding: 8px; font-size: 11px; white-space: pre-wrap; max-height: 220px; overflow: auto; color: #b9bdc6; }
+.update-btn { margin-left: auto; background: #4c1d95; color: #ede9fe; border: 1px solid #6d28d9; border-radius: 6px; padding: 6px 12px; cursor: pointer; font-size: 13px; }
+.update-btn.ready { background: #16a34a; border-color: #15803d; color: #fff; }
+.update-btn.busy { cursor: default; }
+.update-btn + .cost-btn, .inbox ~ .update-btn { margin-left: 8px; }
+.steps { margin: 6px 0; padding-left: 18px; line-height: 1.7; }
+.steps code { background: #0f1114; padding: 1px 5px; border-radius: 4px; }

@@ -42,6 +42,7 @@ export default function App() {
   const [showGlossary, setShowGlossary] = useState(false);
   const [confirmFire, setConfirmFire] = useState(null);
   const [toast, setToast] = useState('');
+  const [update, setUpdate] = useState(null); // 🔄 업데이트 상태
   const chatEnd = useRef(null);
   const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
@@ -59,6 +60,7 @@ export default function App() {
       setDepartments(await api.departments.list());
       setModels(await api.models.list());
       setBusyKeys(await api.agents.busy());
+      setUpdate(await api.update.status());
       refreshCost();
       const list = await api.agents.list();
       setAgents(list);
@@ -83,6 +85,7 @@ export default function App() {
         setDepartments(await api.departments.list());
       }),
       api.on('projects-changed', async () => setProjects(await api.projects.list())),
+      api.on('update-status', setUpdate),
     ];
     const onFocus = () => refreshAgents(); // 창으로 돌아오면 연결 상태 다시 읽기
     window.addEventListener('focus', onFocus);
@@ -189,8 +192,17 @@ export default function App() {
       <header className="topbar">
         <span className="logo">🏢</span>
         <strong>{info?.name ?? '...'}</strong>
-        <span className="sub">CEO 집무실</span>
+        <span className="sub">CEO 집무실 · v{info?.version}</span>
         {approvals.length > 0 && <span className="inbox">📥 결재 대기 {approvals.length}</span>}
+        {update?.status === 'available' && (
+          <button className="update-btn" onClick={() => api.update.download().catch((e) => flash('⚠️ ' + cleanError(e)))} title={update.notes || ''}>
+            🔄 v{update.latest} 받기
+          </button>
+        )}
+        {update?.status === 'downloading' && <span className="update-btn busy">🔄 받는 중 {update.percent}%</span>}
+        {update?.status === 'downloaded' && (
+          <button className="update-btn ready" onClick={() => api.update.install()}>✨ 재시작해서 v{update.latest} 설치</button>
+        )}
         <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>

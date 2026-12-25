@@ -8,6 +8,7 @@ const remote = require('./remote');
 const codexEngine = require('./codex-engine');
 const market = require('./market');
 const runtimes = require('./runtimes');
+const updater = require('./updater');
 
 const COMPANY_DIR = path.join(app.getPath('documents'), 'MyAICompany');
 
@@ -40,7 +41,7 @@ for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev,
 const handle = (channel, fn) => ipcMain.handle(channel, (e, args = {}) => fn(args));
 
 // 회사 정보
-handle('company:info', () => ({ name: process.env.COMPANY_NAME || 'my-ai-company', dir: COMPANY_DIR }));
+handle('company:info', () => ({ name: process.env.COMPANY_NAME || 'my-ai-company', dir: COMPANY_DIR, version: app.getVersion() }));
 
 // 부서 · 직원
 handle('agents:list', () => company.listAgents());
@@ -220,6 +221,15 @@ market.bus.on('app-url', ({ id, url }) => {
   }
 });
 
+// 🔄 자동 업데이트
+handle('update:status', () => updater.status());
+handle('update:check', () => updater.check());
+handle('update:download', () => updater.download());
+handle('update:install', () => {
+  company.flushAll(); // 재시작 전에 기록 저장
+  return updater.install();
+});
+
 // 폰 리모컨
 handle('remote:status', () => remote.status());
 handle('remote:regenerateToken', () => {
@@ -251,6 +261,7 @@ app.whenReady().then(async () => {
   await Promise.all([settings.claudeAuthStatus(), codexEngine.authStatus()]); // Claude · ChatGPT 로그인 여부 확인
   createWindow();
   syncRemote();
+  updater.init({ onStatus: (st) => broadcast('company:update-status', st) });
 });
 app.on('before-quit', () => {
   company.flushAll(); // 꺼지기 전에 기록 저장

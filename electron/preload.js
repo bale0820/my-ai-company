@@ -102,6 +102,12 @@ contextBridge.exposeInMainWorld('company', {
       return () => ipcRenderer.removeListener(channel, handler);
     },
   },
+  update: {
+    status: () => call('update:status'),
+    check: () => call('update:check'),
+    download: () => call('update:download'),
+    install: () => call('update:install'),
+  },
   remote: {
     status: () => call('remote:status'),
     regenerateToken: () => call('remote:regenerateToken'),
