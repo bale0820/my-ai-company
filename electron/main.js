@@ -34,7 +34,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -102,6 +102,7 @@ handle('settings:saveValue', ({ name, value }) => {
 handle('settings:set', (patch) => {
   const next = settings.setSettings(patch);
   syncRemote();
+  require('./local-ai').publish(); // 사내 AI 주소·기본 모델 반영
   company.bus.emit('agents-changed'); // 연결 방식이 바뀌면 직원 표시 갱신
   return next;
 });
@@ -126,6 +127,38 @@ handle('gpt:status', async () => {
 });
 handle('gpt:login', () => codexEngine.login());
 handle('gpt:logout', () => codexEngine.logout());
+
+// 🏠 사내 AI (Ollama) · 📚 지식 창고
+const localAi = require('./local-ai');
+const knowledge = require('./knowledge');
+handle('local:status', () => localAi.status());
+handle('local:start', () => localAi.start());
+handle('local:pull', ({ model }) => localAi.pull(model));
+handle('local:cancelPull', ({ model }) => localAi.cancelPull(model));
+handle('local:remove', ({ model }) => localAi.remove(model));
+handle('local:share', ({ on }) => localAi.shareOnLan(on));
+handle('local:install', () => {
+  if (process.platform !== 'win32') return { opened: false, url: 'https://ollama.com/download' };
+  require('child_process').spawn('cmd.exe', ['/c', 'start', '"사내 AI 엔진(Ollama) 설치"', 'cmd', '/k', 'winget install --id Ollama.Ollama -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 My AI Company에서 [다시 확인]을 누르세요.'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
+  return { opened: true };
+});
+handle('knowledge:list', ({ query } = {}) => knowledge.list(query));
+handle('knowledge:add', async ({ text, source, agentName }) => {
+  const e = await knowledge.add({ text, source, agentName });
+  company.bus.emit('knowledge-changed');
+  return e;
+});
+handle('knowledge:addDocument', async ({ name, text }) => {
+  const r = await knowledge.addDocument({ name, text });
+  company.bus.emit('knowledge-changed');
+  return r;
+});
+handle('knowledge:remove', ({ id }) => {
+  knowledge.remove(id);
+  company.bus.emit('knowledge-changed');
+  return true;
+});
+handle('knowledge:reindex', () => knowledge.reindex());
 
 // 🧰 앱 마켓
 for (const ev of ['install-progress', 'apps-changed', 'app-log', 'app-url', 'app-stopped', 'app-reload']) market.bus.on(ev, (d) => broadcast('market:' + ev, d));
@@ -259,6 +292,15 @@ async function syncRemote() {
 app.whenReady().then(async () => {
   settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
+  require('./knowledge').init(app.getPath('userData'));
+  {
+    const localAi = require('./local-ai');
+    localAi.init({ settings: settings.getSettings, bus: company.bus });
+    // 처음 받은 모델을 자동으로 기본 모델로
+    company.bus.on('local-default', (name) => { if (!settings.getSettings().localModel) { settings.setSettings({ localModel: name }); localAi.publish(); } });
+    company.bus.on('models-changed', () => company.bus.emit('agents-changed'));
+    localAi.status().catch(() => {}); // 받아 둔 모델 목록 불러오기 (엔진이 꺼져 있어도 괜찮음)
+  }
   market.init(COMPANY_DIR);
   runtimes.init({ resourcesPath: process.resourcesPath, userDataDir: app.getPath('userData'), execPath: process.execPath }); // 내장 Node·npm·Python 준비
   codexEngine.init(app.getPath('userData'));

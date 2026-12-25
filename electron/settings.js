@@ -107,6 +107,9 @@ const DEFAULTS = {
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
   remoteEnabled: false, // 폰 리모컨 서버
   remotePort: 4321,
+  ollamaUrl: '', // 🏠 사내 AI 엔진 주소 (비우면 이 PC: http://127.0.0.1:11434)
+  localModel: '', // 🏠 사내 AI 기본 모델 (예: qwen3:8b)
+  knowledgeForAll: false, // 📚 지식 창고를 Claude·GPT 직원에게도 사용 (입력 토큰이 조금 늘어남)
 };
 
 function newToken() {
@@ -133,6 +136,10 @@ function setSettings(patch) {
   next.remoteEnabled = !!next.remoteEnabled;
   next.remotePort = Math.min(65535, Math.max(1024, parseInt(next.remotePort, 10) || DEFAULTS.remotePort));
   next.reviewerId = String(next.reviewerId || DEFAULTS.reviewerId);
+  next.knowledgeForAll = !!next.knowledgeForAll;
+  next.localModel = String(next.localModel || '').trim().slice(0, 80);
+  next.ollamaUrl = String(next.ollamaUrl || '').trim().replace(/\/+$/, '');
+  if (next.ollamaUrl && !/^https?:\/\/[\w.\-]+(:\d+)?$/.test(next.ollamaUrl)) throw new Error('사내 AI 주소 형식이 올바르지 않아요 (예: http://192.168.0.10:11434)');
   if (!next.remoteToken || String(next.remoteToken).length < 16) next.remoteToken = newToken();
   writeJson(settingsFile(), next);
   cache = next;

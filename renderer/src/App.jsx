@@ -8,6 +8,7 @@ import TaskBoard from './TaskBoard.jsx';
 import MeetingRoom from './MeetingRoom.jsx';
 import Market from './Market.jsx';
 import ProjectRun from './ProjectRun.jsx';
+import Knowledge from './Knowledge.jsx';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -19,6 +20,7 @@ const PROVIDER_LABEL = {
   'claude-account': 'Claude · 계정',
   openai: 'GPT · API 키',
   'openai-account': 'GPT · 계정',
+  local: '🏠 사내 AI · 무료',
   mock: 'mock (연결 안 됨)',
 };
 
@@ -90,6 +92,7 @@ export default function App() {
       }),
       api.on('projects-changed', async () => setProjects(await api.projects.list())),
       api.on('update-status', setUpdate),
+      api.on('models-changed', async () => setModels(await api.models.list())),
       api.market.on('apps-changed', refreshRunning),
       api.market.on('app-stopped', refreshRunning),
       api.market.on('app-url', refreshRunning),
@@ -188,6 +191,19 @@ export default function App() {
     setConfirmFire(null);
   }
 
+  // 📌 답변을 지식 창고에 저장: 바로 앞 질문과 함께 Q/A로
+  async function pin(i) {
+    const a = messages[i];
+    const q = [...messages.slice(0, i)].reverse().find((m) => m.role === 'user');
+    const text = q ? `Q: ${q.content}\nA: ${a.content}` : a.content;
+    try {
+      await api.knowledge.add(text, `${current?.name || ''}의 답변`, current?.name || '');
+      flash('📌 지식 창고에 저장했어요');
+    } catch (err) {
+      flash('⚠️ ' + cleanError(err));
+    }
+  }
+
   function askTerm(term) {
     setInput(`"${term}"이(가) 뭐야? 우리 회사 일에 빗대서 쉽게 설명해줘`);
     inputRef.current?.focus();
@@ -220,9 +236,11 @@ export default function App() {
         <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>
+        <button className="settings-btn" onClick={() => setModal('knowledge')} title="지식 창고: 직원에게 가르친 내용">📚 지식</button>
         <button className="settings-btn" onClick={() => setModal('settings')}>⚙️ 설정</button>
       </header>
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
+      {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings agents={agents} onClose={() => setModal(null)} onChanged={refreshAgents} />}
       {modal === 'hire' && (
         <HireModal departments={departments} models={models} initialDept={hireDept} onClose={() => setModal(null)} onHired={(m) => flash(`🎉 ${m.name} 입사!`)} />
@@ -383,6 +401,9 @@ export default function App() {
                   m.content
                 )}
                 {m.meta && <div className="meta">{m.meta}</div>}
+                {m.role === 'assistant' && !m.content.startsWith('⚠️') && !m.content.startsWith('📌') && (
+                  <button className="pin-btn" title="📚 지식 창고에 저장 (다음부터 참고)" onClick={() => pin(i)}>📌</button>
+                )}
               </div>
             ))}
             {busy && <div className="msg activity">⏳ 작업 중...</div>}

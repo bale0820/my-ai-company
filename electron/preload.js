@@ -66,6 +66,22 @@ contextBridge.exposeInMainWorld('company', {
     login: () => call('claude:login'),
     logout: () => call('claude:logout'),
   },
+  local: {
+    status: () => call('local:status'),
+    start: () => call('local:start'),
+    install: () => call('local:install'),
+    pull: (model) => call('local:pull', { model }),
+    cancelPull: (model) => call('local:cancelPull', { model }),
+    remove: (model) => call('local:remove', { model }),
+    share: (on) => call('local:share', { on }),
+  },
+  knowledge: {
+    list: (query) => call('knowledge:list', { query }),
+    add: (text, source, agentName) => call('knowledge:add', { text, source, agentName }),
+    addDocument: (name, text) => call('knowledge:addDocument', { name, text }),
+    remove: (id) => call('knowledge:remove', { id }),
+    reindex: () => call('knowledge:reindex'),
+  },
   gpt: {
     engine: () => call('gpt:engine'),
     install: () => call('gpt:install'),

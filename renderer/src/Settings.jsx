@@ -1,3 +1,4 @@
+import LocalAI from './LocalAI.jsx';
 import React, { useEffect, useState } from 'react';
 
 const api = window.company;
@@ -307,6 +308,11 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
         </section>
 
         {/* 짝꿍 리뷰 */}
+        <section>
+          <h3>🏠 사내 AI (내 PC · 무료)</h3>
+          <LocalAI settings={settings} patch={patch} flash={flash} />
+        </section>
+
         <section>
           <h3>🔁 짝꿍 리뷰</h3>
           <div className="card">

@@ -139,6 +139,23 @@ const DEFAULT_DEPARTMENTS = [
       { term: '런칭', meaning: '제품이나 서비스를 처음 세상에 내놓는 것' },
     ],
   },
+  {
+    id: 'lab',
+    name: '사내 AI실',
+    icon: '🏠',
+    mission: '내 PC에서 돌아가는 사내 AI로 간단한 질문, 요약, 설명, 초안 작성을 토큰 비용 없이 처리한다. 지식 창고에 쌓인 회사 지식을 우선해서 답한다.',
+    members: [{ id: 'lab', name: '나로컬', title: '사내 AI 담당', role: '간단한 질문·요약·설명·초안 (무료)', model: 'local:auto' }],
+    glossary: [
+      { term: '로컬 LLM', meaning: '인터넷 서버가 아니라 내 컴퓨터에서 직접 돌리는 AI 모델' },
+      { term: 'Ollama', meaning: '로컬 LLM을 쉽게 받고 실행하게 해 주는 엔진 프로그램' },
+      { term: 'VRAM', meaning: '그래픽카드 메모리. 모델이 여기에 다 들어가야 빠르다' },
+      { term: '양자화(Q4)', meaning: '모델 숫자를 4비트로 줄여서 크기를 약 1/4로 만드는 것. 품질은 조금만 떨어진다' },
+      { term: 'RAG', meaning: '질문과 관련 있는 자료를 먼저 찾아서 AI에게 같이 주는 방식. 모델을 다시 훈련하지 않아도 새 지식을 쓸 수 있다' },
+      { term: '임베딩', meaning: '글을 숫자 목록(벡터)으로 바꾼 것. 숫자가 가까우면 뜻이 비슷하다' },
+      { term: '파인튜닝', meaning: '모델 자체를 추가 데이터로 다시 훈련하는 것. 시간과 좋은 GPU가 필요하다' },
+      { term: '컨텍스트', meaning: 'AI가 한 번에 읽을 수 있는 글의 양' },
+    ],
+  },
 ];
 
 module.exports = { DEFAULT_DEPARTMENTS };

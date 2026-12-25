@@ -73,6 +73,10 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
       sessionId,
     };
   }
+  // 사내 AI는 대화 전용 (파일을 고치는 도구를 안전하게 쓰기엔 작은 모델이 부족하다)
+  if (provider === 'local') {
+    throw new Error('🏠 사내 AI 직원은 대화·요약·설명 전용이에요. 프로젝트 파일 작업은 Claude나 GPT 직원에게 맡겨 주세요. (일반 대화에서 물어보면 무료로 답해요)');
+  }
   // 세션 ID는 "회사:ID" 형태로 저장한다 (모델을 Claude↔GPT로 바꾸면 이전 세션은 이어가지 않음)
   const family = provider.startsWith('openai') ? 'codex' : 'claude';
   const [savedFamily, savedId] = String(sessionId || '').includes(':') ? String(sessionId).split(/:(.*)/s) : ['claude', sessionId];

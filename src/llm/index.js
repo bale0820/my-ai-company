@@ -85,6 +85,38 @@ const providers = {
     return require('./codex').chat({ model, system, messages, useApiKey: false });
   },
 
+  // 🏠 사내 AI (Ollama, 내 PC 또는 같은 공유기의 PC): 토큰 비용 0원
+  async local({ model, system, messages, maxTokens }) {
+    const base = (process.env.MYCO_OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
+    let tag = String(model).replace(/^local:/, '');
+    if (tag === 'auto') tag = process.env.MYCO_LOCAL_MODEL || '';
+    if (!tag) throw new Error('사내 AI 기본 모델이 없어요. ⚙️ 설정 → 🏠 사내 AI에서 모델을 받아 주세요.');
+    let res;
+    try {
+      res = await fetch(base + '/api/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: tag,
+          stream: false,
+          messages: [{ role: 'system', content: system }, ...messages],
+          options: { num_predict: maxTokens, num_ctx: 8192 },
+          keep_alive: '15m', // 15분 동안 모델을 메모리에 올려 둬서 다음 질문이 빠르다
+        }),
+      });
+    } catch {
+      throw new Error(`사내 AI 엔진(Ollama)에 연결할 수 없어요 (${base}). ⚙️ 설정 → 🏠 사내 AI에서 켜져 있는지 확인하세요.`);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      if (/not found/i.test(data.error || '')) throw new Error(`사내 AI 모델 "${tag}"을 아직 받지 않았어요. ⚙️ 설정 → 🏠 사내 AI에서 받아 주세요.`);
+      throw new Error('사내 AI 오류: ' + (data.error || res.status));
+    }
+    // 생각하는 모델(Qwen3 등)의 <think> 부분은 빼고 답만
+    const text = String(data.message?.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    return { text, usage: { input: data.prompt_eval_count || 0, output: data.eval_count || 0 }, model: 'local:' + tag };
+  },
+
   // 테스트용 가짜 직원: API 키 없이도 흐름을 확인할 수 있다 (비용 0원)
   async mock({ model, messages }) {
     const last = messages[messages.length - 1].content;
@@ -144,7 +176,7 @@ async function askLLM({ provider, model, system, messages, maxTokens = 1024 }) {
   const fn = providers[actual];
   if (!fn) throw new Error(`지원하지 않는 provider: ${provider}`);
   const result = await fn({ model, system, messages, maxTokens });
-  return { ...result, provider: actual, model };
+  return { ...result, provider: actual, model: result.model || model };
 }
 
 // 대화 기록 줄이기: 오래된 메시지는 빼고 최근 것만 보낸다 (요청마다 보내는 입력 토큰 절약)

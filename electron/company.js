@@ -7,7 +7,8 @@ const { randomUUID } = require('crypto');
 const { agents, findAgent, publicInfo, setDepartments, getDepartments } = require('../src/agents');
 const { DEFAULT_DEPARTMENTS } = require('../src/departments');
 const { askLLM, resolveProvider, trimHistory } = require('../src/llm');
-const { MODEL_OPTIONS, modelLabel } = require('../src/pricing');
+const { allModels, isKnownModel, modelLabel } = require('../src/pricing');
+const knowledge = require('./knowledge');
 const usage = require('./usage');
 const { runInProject } = require('./work');
 
@@ -73,6 +74,10 @@ function loadDepartments() {
       list.unshift(JSON.parse(JSON.stringify(def)));
       changed = true;
     }
+    if (!list.some((d) => d.id === def.id) && def.id === 'lab') {
+      list.push(JSON.parse(JSON.stringify(def)));
+      changed = true;
+    }
   }
   for (const d of list) for (const m of d.members || []) {
     if (!m.model && defaults.get(m.id)) { m.model = defaults.get(m.id); changed = true; }
@@ -134,7 +139,7 @@ function removeTerm(departmentId, term) {
 }
 
 function setModel(agentId, model) {
-  if (model && !MODEL_OPTIONS.some((m) => m.id === model)) throw new Error('알 수 없는 모델이에요');
+  if (model && !isKnownModel(model)) throw new Error('알 수 없는 모델이에요');
   const found = findMember(agentId);
   if (!found) throw new Error('없는 직원입니다');
   if (model) found.member.model = model;
@@ -149,7 +154,7 @@ function hire({ departmentId, name, title, role, model, instructions }) {
   const n = String(name || '').trim().slice(0, 20);
   if (!n) throw new Error('이름을 입력하세요');
   if (agents.some((a) => a.name === n)) throw new Error('같은 이름의 직원이 있어요');
-  if (model && !MODEL_OPTIONS.some((m) => m.id === model)) throw new Error('알 수 없는 모델이에요');
+  if (model && !isKnownModel(model)) throw new Error('알 수 없는 모델이에요');
   const member = {
     id: `${dept.id}-${Date.now().toString(36)}`,
     name: n,
@@ -263,6 +268,7 @@ const saveSessions = () => DIR && writeJson(path.join(DIR, 'sessions.json'), ses
 
 // ── 인건비 ───────────────────────────────────────────────────────
 function metaLine(provider, model, u, entry) {
+  if (provider === 'local') return `🏠 사내 AI · ${modelLabel(model).replace(/^🏠 /, '')} · 입력 ${u.input || 0} / 출력 ${u.output || 0} · 무료`;
   const parts = [`${provider} · ${modelLabel(model)}`, `입력 ${(u.input || 0) + (u.cacheWrite || 0)} / 출력 ${u.output || 0}`];
   if (u.cacheRead) parts.push(`💾 캐시 ${u.cacheRead}`);
   if (entry && usage.isApi(provider)) parts.push(`$${entry.costUsd.toFixed(4)}`);
@@ -343,6 +349,7 @@ function stop(agentId, projectName) {
 
 // ── 비서실장용 회사 현황 ─────────────────────────────────────────
 const CONNECTION_LABEL = {
+  local: '🏠 사내 AI(내 PC Ollama) — 무료',
   'claude-account': 'Claude 구독(계정 로그인) — 구독 사용량에서 차감, 추가 요금 없음',
   claude: 'Claude API 키 — 종량제(쓴 만큼 과금)',
   'openai-account': 'ChatGPT 구독(계정 로그인) — 구독 사용량에서 차감',
@@ -363,6 +370,8 @@ function companySnapshot() {
   lines.push(`[연결 상태]`);
   lines.push(`- Claude: 연결 방식 설정 "${AUTH_MODE[s.claudeAuth] || s.claudeAuth}", 계정 로그인 ${process.env.MYCO_CLAUDE_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.ANTHROPIC_API_KEY ? '있음' : '없음'}`);
   lines.push(`- GPT: 연결 방식 설정 "${AUTH_MODE[s.openaiAuth] || s.openaiAuth}", GPT 엔진 ${process.env.MYCO_CODEX_EXE ? '설치됨' : '미설치'}, ChatGPT 로그인 ${process.env.MYCO_OPENAI_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.OPENAI_API_KEY ? '있음' : '없음'}`);
+  const kb = knowledge.list();
+  lines.push(`- 🏠 사내 AI(Ollama): 기본 모델 ${process.env.MYCO_LOCAL_MODEL || '없음'}, 주소 ${process.env.MYCO_OLLAMA_URL || '-'}, 📚 지식 창고 메모 ${kb.count}개 (모든 직원에게 사용: ${s.knowledgeForAll ? '켜짐' : '꺼짐, 사내 AI 직원만'})`);
   lines.push(`\n[직원 ${agents.length}명 · 실제 연결]`);
   for (const d of getDepartments()) {
     for (const m of d.members || []) {
@@ -404,6 +413,8 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 📖 용어집: 부서 전문용어, 누르면 질문
 - 🧰 앱 마켓: GitHub 검색 → 소스 받기 또는 🪟 설치 파일(.exe/.msi/.zip) 받기 → 🧾 준비물 확인(없는 도구는 자동 설치/설치 페이지) → 🧭 AI 설치 안내 → 🔍 AI 보안 검토 → ▶ 실행. Node.js·npm·Python은 내장
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
+- 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI에서 Ollama 엔진 설치 → 추천 모델 받기 → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC의 사내 AI 주소를 넣어서 같이 쓸 수 있음
+- 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)
 - 🧹: 대화 기록 지우기`;
 
 // 비서실장은 질문할 때마다 최신 회사 현황을 함께 받는다 (시스템 프롬프트는 그대로 둬서 캐싱 유지)
@@ -420,10 +431,25 @@ async function chat(agentId, message) {
   if (!agent) throw new Error('없는 직원입니다');
   const key = histKey(agentId, '');
   if (running.has(key)) throw new Error('이미 대답하는 중이에요');
+  // "기억해: 내용" → AI를 부르지 않고 지식 창고에 바로 저장 (0토큰)
+  const remember = String(message).match(/^\s*(?:기억해|기억해줘|외워|외워줘)\s*[:：]\s*([\s\S]+)/);
+  if (remember) {
+    pushLog(key, { role: 'user', content: message }, { agentId });
+    try {
+      await knowledge.add({ text: remember[1], source: `${agent.name}와의 대화`, agentName: agent.name });
+      bus.emit('knowledge-changed');
+      return pushLog(key, { role: 'assistant', content: '📌 지식 창고에 저장했어요. 다음 질문부터 관련 있으면 참고할게요.', meta: '📚 지식 창고 · 0토큰' }, { agentId });
+    } catch (err) {
+      return pushLog(key, { role: 'assistant', content: '⚠️ ' + err.message }, { agentId });
+    }
+  }
   checkBudget(agent);
   pushLog(key, { role: 'user', content: message }, { agentId });
   setRunning(key, new AbortController());
   try {
+    // 📚 지식 창고: 사내 AI 직원은 항상, 다른 직원은 설정에서 켰을 때만 (Claude·GPT는 메모만큼 입력 토큰이 늘어난다)
+    const useKb = resolveProvider(agent.provider) === 'local' || getSettings().knowledgeForAll;
+    const kb = useKb ? await knowledge.contextFor(message) : { block: '', count: 0 };
     const result = await askLLM({
       provider: agent.provider,
       model: agent.model,
@@ -431,12 +457,15 @@ async function chat(agentId, message) {
       // 최근 10개만 보낸다 (오래된 대화까지 매번 보내면 입력 토큰이 계속 쌓인다)
       messages: (() => {
         const msgs = trimHistory(getLog(key).filter((m) => m.role === 'user' || m.role === 'assistant').map(({ role, content }) => ({ role, content })), 10);
-        return isChief(agent) ? withSnapshot(msgs) : msgs;
+        const out = isChief(agent) ? withSnapshot(msgs) : msgs.map((m) => ({ ...m }));
+        if (kb.block) out[out.length - 1].content = kb.block + out[out.length - 1].content;
+        return out;
       })(),
       maxTokens: 1024,
     });
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage });
-    return pushLog(key, { role: 'assistant', content: result.text, meta: metaLine(result.provider, result.model, result.usage, rec) }, { agentId });
+    const meta = metaLine(result.provider, result.model, result.usage, rec) + (kb.count ? ` · 📚 메모 ${kb.count}개 참고` : '');
+    return pushLog(key, { role: 'assistant', content: result.text, meta }, { agentId });
   } catch (err) {
     return pushLog(key, { role: 'assistant', content: '⚠️ ' + err.message }, { agentId });
   } finally {
@@ -737,7 +766,7 @@ module.exports = {
   listTasks, createTask, updateTask, removeTask, runTask,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,
   projectsDir: () => PROJECTS_DIR,
-  usageSummary, models: () => MODEL_OPTIONS,
+  usageSummary, models: () => allModels(),
   _parseActions: parseActions,
   _requestApproval: requestApproval, // 테스트용
   _companySnapshot: companySnapshot,
