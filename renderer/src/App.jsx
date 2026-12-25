@@ -7,6 +7,7 @@ import HireModal from './HireModal.jsx';
 import TaskBoard from './TaskBoard.jsx';
 import MeetingRoom from './MeetingRoom.jsx';
 import Market from './Market.jsx';
+import ProjectRun from './ProjectRun.jsx';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -43,6 +44,8 @@ export default function App() {
   const [confirmFire, setConfirmFire] = useState(null);
   const [toast, setToast] = useState('');
   const [update, setUpdate] = useState(null); // 🔄 업데이트 상태
+  const [autoRun, setAutoRun] = useState(false); // ▶ 버튼으로 들어왔을 때 바로 실행
+  const [runningIds, setRunningIds] = useState([]); // 실행 중인 프로젝트
   const chatEnd = useRef(null);
   const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
@@ -62,6 +65,7 @@ export default function App() {
       setBusyKeys(await api.agents.busy());
       setUpdate(await api.update.status());
       refreshCost();
+      refreshRunning();
       const list = await api.agents.list();
       setAgents(list);
       if (list[0]) open(list[0], null);
@@ -86,6 +90,9 @@ export default function App() {
       }),
       api.on('projects-changed', async () => setProjects(await api.projects.list())),
       api.on('update-status', setUpdate),
+      api.market.on('apps-changed', refreshRunning),
+      api.market.on('app-stopped', refreshRunning),
+      api.market.on('app-url', refreshRunning),
     ];
     const onFocus = () => refreshAgents(); // 창으로 돌아오면 연결 상태 다시 읽기
     window.addEventListener('focus', onFocus);
@@ -103,6 +110,13 @@ export default function App() {
   function flash(text) {
     setToast(text);
     setTimeout(() => setToast(''), 2500);
+  }
+
+  // 실행 중인 프로젝트 목록 (프로젝트 옆 ▶/● 표시용)
+  async function refreshRunning() {
+    const ps = await api.projects.list();
+    const st = await Promise.all(ps.map((p) => api.market.info(`p:${p.name}`).then((i) => (i.running ? p.name : null)).catch(() => null)));
+    setRunningIds(st.filter(Boolean));
   }
 
   async function refreshCost() {
@@ -231,6 +245,18 @@ export default function App() {
               <li key={p.path} title={p.path} className={project?.name === p.name ? 'selected' : ''} onClick={() => current && open(current, p)}>
                 📂 {p.name}
                 {approvals.some((a) => a.projectName === p.name) && <span className="dot" />}
+                <button
+                  className={'run-btn' + (runningIds.includes(p.name) ? ' on' : '')}
+                  title={runningIds.includes(p.name) ? '실행 중 · 미리보기 보기' : '실행 / 미리보기'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    if (current) open(current, p);
+                    setTab('run');
+                    if (!runningIds.includes(p.name)) setAutoRun(true);
+                  }}
+                >
+                  {runningIds.includes(p.name) ? '●' : '▶'}
+                </button>
               </li>
             ))}
           </ul>
@@ -243,6 +269,7 @@ export default function App() {
             <button className={tab === 'office' ? 'on' : ''} onClick={() => setTab('office')}>🏢 사무실</button>
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
+            <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {tab === 'office' && (
               <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
@@ -299,6 +326,23 @@ export default function App() {
             const p = projects.find((x) => x.name === projectName);
             if (a && p) open(a, p);
           }} />}
+
+          {tab === 'run' && (
+            <ProjectRun
+              project={project}
+              agents={agents}
+              currentAgent={current}
+              autoStart={autoRun}
+              onAutoStarted={() => setAutoRun(false)}
+              onAskFix={async (agentId, message) => {
+                const a = agents.find((x) => x.id === agentId);
+                if (!a || !project) return;
+                await open(a, project);
+                flash(`🛠️ ${a.name}에게 오류 수정을 맡겼어요`);
+                api.agents.work(a.id, project.name, message).catch((err) => flash('⚠️ ' + cleanError(err)));
+              }}
+            />
+          )}
 
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 

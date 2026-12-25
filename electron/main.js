@@ -128,13 +128,14 @@ handle('gpt:login', () => codexEngine.login());
 handle('gpt:logout', () => codexEngine.logout());
 
 // 🧰 앱 마켓
-for (const ev of ['install-progress', 'apps-changed', 'app-log', 'app-url', 'app-stopped']) market.bus.on(ev, (d) => broadcast('market:' + ev, d));
+for (const ev of ['install-progress', 'apps-changed', 'app-log', 'app-url', 'app-stopped', 'app-reload']) market.bus.on(ev, (d) => broadcast('market:' + ev, d));
 const ghToken = () => process.env.GITHUB_TOKEN || undefined;
 handle('market:categories', () => market.CATEGORIES);
 handle('market:search', ({ q, category, page }) => market.search({ q, category, page, token: ghToken() }));
 handle('market:install', ({ fullName, hint }) => market.install(fullName, { token: ghToken(), hint }));
 handle('market:list', () => market.listApps());
 handle('market:remove', ({ id }) => market.remove(id));
+handle('market:info', ({ id }) => market.appInfo(id)); // 프로젝트('p:이름')도 지원
 handle('market:start', ({ id, option, custom }) => market.start(id, option, { custom }));
 handle('market:terminal', ({ id, option, custom }) => market.terminalCommand(id, option, { custom }));
 handle('market:requirements', async ({ id }) => {
@@ -213,6 +214,11 @@ function openAppWindow(url, title = '앱') {
   win.on('closed', () => appWindows.delete(url));
   return true;
 }
+// 파일이 바뀌면 열린 미리보기 창 새로고침
+market.bus.on('app-reload', ({ url }) => {
+  const win = appWindows.get(url);
+  if (win && !win.isDestroyed()) win.webContents.reloadIgnoringCache();
+});
 market.bus.on('app-url', ({ id, url }) => {
   try {
     openAppWindow(url, market.appInfo(id).name);

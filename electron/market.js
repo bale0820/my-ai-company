@@ -10,6 +10,7 @@ const { EventEmitter } = require('events');
 
 const bus = new EventEmitter();
 let APPS_DIR = null;
+let PROJECTS_DIR = null; // 내 프로젝트도 같은 방식으로 실행한다 (id가 'p:이름')
 const MAX_DOWNLOAD = 3 * 1024 * 1024 * 1024; // 3GB까지 (용량이 커도 받을 수 있게)
 
 // 추천 카테고리 (GitHub 검색 조건)
@@ -24,6 +25,7 @@ const CATEGORIES = [
 
 function init(companyDir) {
   APPS_DIR = path.join(companyDir, 'apps');
+  PROJECTS_DIR = path.join(companyDir, 'projects');
   fs.mkdirSync(APPS_DIR, { recursive: true });
 }
 
@@ -98,9 +100,13 @@ async function search({ q, category, page = 1, token }) {
 
 // ── 설치된 앱 ───────────────────────────────────────────────────
 const safeId = (fullName) => String(fullName).replace(/[^A-Za-z0-9._-]+/g, '__');
+const isProject = (id) => String(id).startsWith('p:');
 const appDir = (id) => {
-  const dir = path.join(APPS_DIR, path.basename(String(id)));
-  if (path.dirname(dir) !== APPS_DIR) throw new Error('잘못된 앱');
+  const base = isProject(id) ? PROJECTS_DIR : APPS_DIR;
+  const name = isProject(id) ? String(id).slice(2) : String(id);
+  const dir = path.join(base, path.basename(name));
+  if (path.dirname(dir) !== base || !path.basename(name)) throw new Error('잘못된 앱');
+  if (isProject(id) && !fs.existsSync(dir)) throw new Error('없는 프로젝트예요');
   return dir;
 };
 const metaFile = (dir) => path.join(dir, '.myco-app.json');
@@ -291,11 +297,12 @@ function detect(dir) {
 
 function appInfo(id) {
   const dir = appDir(id);
-  const meta = readJsonSafe(metaFile(dir)) || { fullName: id };
+  const meta = readJsonSafe(metaFile(dir)) || (isProject(id) ? { name: String(id).slice(2), project: true } : { fullName: id });
   const releasesDir = path.join(dir, '.myco-releases');
   const downloads = fs.existsSync(releasesDir) ? listLaunchables(releasesDir).map((f) => path.relative(dir, f)) : [];
   const r = running.get(id);
-  return { id, dir, ...meta, ...(meta.releaseOnly ? { kind: 'release', needs: [], runOptions: [], notes: [], readme: null, installScripts: [] } : detect(dir)), downloads, running: r ? { url: r.url, option: r.option } : null };
+  const last = lastRuns.get(id);
+  return { id, dir, ...meta, errors: r ? r.errors.slice(-60) : last?.errors || [], lastRun: last ? { option: last.option, exitCode: last.exitCode, endedAt: last.endedAt } : null, ...(meta.releaseOnly ? { kind: 'release', needs: [], runOptions: [], notes: [], readme: null, installScripts: [] } : detect(dir)), downloads, running: r ? { url: r.url, option: r.option } : null };
 }
 
 function listApps() {
@@ -470,14 +477,22 @@ function resolveInApp(id, rel) {
 
 // ── 실행 ────────────────────────────────────────────────────────
 const running = new Map(); // id -> { proc?, server?, url, option, logs }
+const lastRuns = new Map(); // id -> 마지막 실행 기록 (꺼진 뒤에도 오류를 직원에게 넘길 수 있게)
 const LOG_MAX = 400;
 
+const ERROR_RE = /(error|exception|traceback|failed|cannot find|not found|unexpected|syntaxerror|typeerror|referenceerror|modulenotfound|EADDRINUSE|ENOENT|오류|에러)/i;
 function log(id, line) {
   const r = running.get(id);
   const text = String(line).replace(/\x1b\[[0-9;?]*[A-Za-z]/g, ''); // 터미널 색상 코드 제거
   if (r) {
     r.logs.push(text);
     if (r.logs.length > LOG_MAX) r.logs.splice(0, r.logs.length - LOG_MAX);
+    // 오류처럼 보이는 줄은 따로 모아 둔다 → "직원에게 고쳐달라고 하기"에 쓴다
+    if (ERROR_RE.test(text) && !text.startsWith('$ ')) {
+      r.errors.push(text);
+      if (r.errors.length > 60) r.errors.shift();
+      if (r.errors.length === 1) bus.emit('apps-changed');
+    }
   }
   bus.emit('app-log', { id, line: text });
 }
@@ -495,7 +510,8 @@ async function startStatic(id) {
     s.on('error', reject);
   });
   const url = `http://127.0.0.1:${server.address().port}/`;
-  running.set(id, { server, url, option: 'static', logs: [] });
+  running.set(id, { server, url, option: 'static', logs: [], errors: [] });
+  watch(id);
   log(id, `🌐 웹 앱 실행: ${url}`);
   bus.emit('app-url', { id, url });
   bus.emit('apps-changed');
@@ -538,7 +554,8 @@ function runShell(id, rawCommand) {
 }
 
 async function runCommand(id, { setup, cmd, label }) {
-  running.set(id, { proc: null, url: null, option: label || cmd, logs: [] });
+  running.set(id, { proc: null, url: null, option: label || cmd, logs: [], errors: [] });
+  watch(id);
   bus.emit('apps-changed');
   try {
     if (setup) {
@@ -548,10 +565,17 @@ async function runCommand(id, { setup, cmd, label }) {
       if (code !== 0) throw new Error(`준비 단계 실패 (코드 ${code}). 로그를 확인하거나 🧭 AI 설치 안내를 받아 보세요.`);
     }
     const code = await runShell(id, cmd);
+    const cur = running.get(id);
+    if (cur) cur.exitCode = code;
     log(id, code === 0 ? '✅ 끝났어요' : `⏹ 종료됨 (코드 ${code})`);
   } catch (err) {
     log(id, `⚠️ ${err.message}`);
   } finally {
+    const cur = running.get(id);
+    if (cur) {
+      cur.watcher?.close();
+      lastRuns.set(id, { option: cur.option, logs: cur.logs.slice(-120), errors: cur.errors.slice(-60), exitCode: cur.exitCode ?? null, endedAt: Date.now() });
+    }
     running.delete(id);
     bus.emit('app-stopped', { id });
     bus.emit('apps-changed');
@@ -588,11 +612,36 @@ function terminalCommand(id, optionId, { custom } = {}) {
   return { opened: false, command: `cd ${q(info.dir)} && ${full}` };
 }
 
+// 🔁 자동 새로고침: 실행 중에 파일이 바뀌면 미리보기 창을 새로고침한다
+const IGNORE_WATCH = /(^|[\\/])(node_modules|\.git|\.venv|__pycache__|dist|build|\.next|\.myco-releases)([\\/]|$)/;
+function watch(id) {
+  const r = running.get(id);
+  if (!r || r.watcher) return;
+  let timer = null;
+  try {
+    r.watcher = fs.watch(appInfo(id).dir, { recursive: true }, (ev, file) => {
+      if (!file || IGNORE_WATCH.test(file) || /\.(log|tmp|swp)$/.test(file)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const cur = running.get(id);
+        if (cur?.url) {
+          log(id, `🔁 파일 변경 감지 (${file}) → 미리보기 새로고침`);
+          bus.emit('app-reload', { id, url: cur.url });
+        }
+      }, 800);
+    });
+    r.watcher.on('error', () => {});
+  } catch {
+    /* 일부 환경은 폴더 감시를 지원하지 않는다 */
+  }
+}
+
 // 중지: Windows는 자식 프로세스까지 한꺼번에 종료 (taskkill /T)
 async function stop(id) {
   const r = running.get(id);
   if (!r) return false;
   running.delete(id);
+  r.watcher?.close();
   if (r.server) await new Promise((res) => r.server.close(() => res()));
   if (r.proc && !r.proc.killed) {
     if (isWin) spawn('taskkill', ['/pid', String(r.proc.pid), '/T', '/F'], { windowsHide: true });
@@ -615,7 +664,7 @@ async function stopAll() {
 }
 
 function getLogs(id) {
-  return running.get(id)?.logs || [];
+  return running.get(id)?.logs || lastRuns.get(id)?.logs || [];
 }
 
 module.exports = {

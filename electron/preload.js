@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld('company', {
     search: (q, category, page) => call('market:search', { q, category, page }),
     install: (fullName, hint) => call('market:install', { fullName, hint }),
     list: () => call('market:list'),
+    info: (id) => call('market:info', { id }),
     remove: (id) => call('market:remove', { id }),
     start: (id, option, custom) => call('market:start', { id, option, custom }),
     terminal: (id, option, custom) => call('market:terminal', { id, option, custom }),

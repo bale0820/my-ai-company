@@ -346,3 +346,16 @@ div.desk { cursor: pointer; }
 .update-btn + .cost-btn, .inbox ~ .update-btn { margin-left: 8px; }
 .steps { margin: 6px 0; padding-left: 18px; line-height: 1.7; }
 .steps code { background: #0f1114; padding: 1px 5px; border-radius: 4px; }
+.projects li .run-btn { margin-left: auto; background: transparent; border: 1px solid #333842; color: #6ee7b7; border-radius: 4px; font-size: 10px; padding: 1px 6px; cursor: pointer; }
+.projects li .dot + .run-btn { margin-left: 6px; }
+.projects li .run-btn.on { color: #22c55e; border-color: #166534; }
+.projects li .run-btn:hover { background: #14532d; color: #fff; }
+.project-run { display: flex; flex-direction: column; gap: 8px; }
+.run-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.run-head b { font-size: 15px; }
+.run-head .push { margin-left: auto; background: transparent; border: 1px solid #333842; color: #b9bdc6; border-radius: 6px; padding: 3px 8px; cursor: pointer; font-size: 12px; }
+.fix-box { background: #1f1214; border: 1px solid #7f1d1d; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
+.fix-box select { flex: 1; background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 6px; font-size: 12px; }
+.fix-box button { background: #b91c1c; color: #fff; border: 0; border-radius: 6px; padding: 0 12px; cursor: pointer; }
+.small-log { max-height: 110px !important; color: #fca5a5 !important; }
+.run-log { min-height: 180px; max-height: 340px !important; }
