@@ -75,6 +75,9 @@ contextBridge.exposeInMainWorld('company', {
     cancelPull: (model) => call('local:cancelPull', { model }),
     remove: (model) => call('local:remove', { model }),
     share: (on) => call('local:share', { on }),
+    installEngine: () => call('local:installEngine'),
+    logs: () => call('local:logs'),
+    vcredist: () => call('local:vcredist'),
   },
   versions: {
     list: (projectName) => call('versions:list', { projectName }),

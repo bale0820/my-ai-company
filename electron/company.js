@@ -374,7 +374,7 @@ function companySnapshot() {
   lines.push(`- Claude: 연결 방식 설정 "${AUTH_MODE[s.claudeAuth] || s.claudeAuth}", 계정 로그인 ${process.env.MYCO_CLAUDE_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.ANTHROPIC_API_KEY ? '있음' : '없음'}`);
   lines.push(`- GPT: 연결 방식 설정 "${AUTH_MODE[s.openaiAuth] || s.openaiAuth}", GPT 엔진 ${process.env.MYCO_CODEX_EXE ? '설치됨' : '미설치'}, ChatGPT 로그인 ${process.env.MYCO_OPENAI_LOGGED_IN === '1' ? '됨' : '안 됨'}, API 키 ${process.env.OPENAI_API_KEY ? '있음' : '없음'}`);
   const kb = knowledge.list();
-  lines.push(`- 🏠 사내 AI(Ollama): 기본 모델 ${process.env.MYCO_LOCAL_MODEL || '없음'}, 주소 ${process.env.MYCO_OLLAMA_URL || '-'}, 📚 지식 창고 메모 ${kb.count}개 (모든 직원에게 사용: ${s.knowledgeForAll ? '켜짐' : '꺼짐, 사내 AI 직원만'})`);
+  lines.push(`- 🏠 사내 AI(엔진 ${s.localEngine || 'builtin'}): 기본 모델 ${process.env.MYCO_LOCAL_MODEL || '없음'}, 📚 지식 창고 메모 ${kb.count}개 (모든 직원에게 사용: ${s.knowledgeForAll ? '켜짐' : '꺼짐, 사내 AI 직원만'})`);
   lines.push(`\n[직원 ${agents.length}명 · 실제 연결]`);
   for (const d of getDepartments()) {
     for (const m of d.members || []) {
@@ -416,7 +416,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 📖 용어집: 부서 전문용어, 누르면 질문
 - 🧰 앱 마켓: GitHub 검색 → 소스 받기 또는 🪟 설치 파일(.exe/.msi/.zip) 받기 → 🧾 준비물 확인(없는 도구는 자동 설치/설치 페이지) → 🧭 AI 설치 안내 → 🔍 AI 보안 검토 → ▶ 실행. Node.js·npm·Python은 내장
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
-- 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI에서 Ollama 엔진 설치 → 추천 모델 받기 → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC의 사내 AI 주소를 넣어서 같이 쓸 수 있음
+- 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI → 🧩 내장 엔진(기본, 따로 설치 없음)에서 추천 모델 받기(엔진도 자동으로 같이 받음) → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC에서 📡 공유를 켜고, 노트북에서 💻 다른 PC에 주소와 공유 키 입력. 🦙 Ollama도 선택 가능
 - 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
 - 🕰️ 기록: 직원이 프로젝트에서 일하기 전후로 자동 저장 지점. 🕰️ 기록 탭에서 바뀐 파일 보기, ⏪ 이 시점으로 되돌리기, 💾 지금 저장. PC에 Git 없어도 됨, 원래 .git은 안 건드림
 - 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)

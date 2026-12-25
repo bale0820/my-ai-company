@@ -34,7 +34,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -157,7 +157,15 @@ handle('local:start', () => localAi.start());
 handle('local:pull', ({ model }) => localAi.pull(model));
 handle('local:cancelPull', ({ model }) => localAi.cancelPull(model));
 handle('local:remove', ({ model }) => localAi.remove(model));
-handle('local:share', ({ on }) => localAi.shareOnLan(on));
+handle('local:share', ({ on }) => localAi.share(on));
+handle('local:installEngine', () => localAi.installEngine());
+handle('local:logs', () => localAi.engineLogs());
+// 내장 엔진에 필요한 Visual C++ 런타임 설치 (보이는 창에서 winget 실행)
+handle('local:vcredist', () => {
+  if (process.platform !== 'win32') return { opened: false };
+  require('child_process').spawn('cmd.exe', ['/c', 'start', '"Visual C++ 런타임 설치"', 'cmd', '/k', 'winget install --id Microsoft.VCRedist.2015+.x64 -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 다시 시도하세요.'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
+  return { opened: true };
+});
 handle('local:install', () => {
   if (process.platform !== 'win32') return { opened: false, url: 'https://ollama.com/download' };
   require('child_process').spawn('cmd.exe', ['/c', 'start', '"사내 AI 엔진(Ollama) 설치"', 'cmd', '/k', 'winget install --id Ollama.Ollama -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 My AI Company에서 [다시 확인]을 누르세요.'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
@@ -316,11 +324,11 @@ app.whenReady().then(async () => {
   require('./knowledge').init(app.getPath('userData'));
   {
     const localAi = require('./local-ai');
-    localAi.init({ settings: settings.getSettings, bus: company.bus });
+    localAi.init({ settings: settings.getSettings, setSettings: (p) => settings.setSettings(p), bus: company.bus, userDataDir: app.getPath('userData') });
     // 처음 받은 모델을 자동으로 기본 모델로
     company.bus.on('local-default', (name) => { if (!settings.getSettings().localModel) { settings.setSettings({ localModel: name }); localAi.publish(); } });
     company.bus.on('models-changed', () => company.bus.emit('agents-changed'));
-    localAi.status().catch(() => {}); // 받아 둔 모델 목록 불러오기 (엔진이 꺼져 있어도 괜찮음)
+    localAi.boot(); // 받아 둔 모델 목록 불러오기 (+ 공유가 켜져 있으면 엔진 미리 켜기)
   }
   market.init(COMPANY_DIR);
   runtimes.init({ resourcesPath: process.resourcesPath, userDataDir: app.getPath('userData'), execPath: process.execPath }); // 내장 Node·npm·Python 준비
@@ -335,6 +343,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   company.flushAll(); // 꺼지기 전에 기록 저장
   market.stopAll(); // 실행 중인 마켓 앱 정리
+  require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

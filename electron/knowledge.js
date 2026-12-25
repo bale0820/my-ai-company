@@ -1,12 +1,12 @@
 // 📚 지식 창고: 직원에게 가르친 내용을 모아 두고, 질문과 관련 있는 메모를 찾아 답변에 함께 넣는다 (RAG)
 // 모델 자체를 다시 훈련하는 게 아니라 "기억 노트"를 쌓는 방식이라 저장 즉시 반영된다.
-// 검색: Ollama에 임베딩 모델(bge-m3)이 있으면 의미 검색 + 글자 검색, 없으면 글자 검색만.
+// 검색: 사내 AI에 임베딩 모델(bge-m3)이 있으면 의미 검색 + 글자 검색, 없으면 글자 검색만.
 const fs = require('fs');
 const path = require('path');
 
 let FILE = null;
 let entries = [];
-const EMBED_MODEL = 'bge-m3';
+const EMBED_MODEL = 'embed';
 const MAX_ENTRIES = 5000;
 const MAX_TEXT = 4000;
 
@@ -45,17 +45,10 @@ function keywordScore(q, text) {
 
 // ── 의미 검색 (임베딩: 글을 숫자 벡터로 바꿔서 뜻이 비슷한지 비교) ──
 async function embed(texts) {
-  const base = (process.env.MYCO_OLLAMA_URL || 'http://127.0.0.1:11434').replace(/\/+$/, '');
   try {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 20000);
-    const res = await fetch(base + '/api/embed', { method: 'POST', body: JSON.stringify({ model: EMBED_MODEL, input: texts }), signal: ctrl.signal });
-    clearTimeout(t);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data.embeddings || null;
+    return await require('./local-ai').embed(texts); // 엔진이 꺼져 있거나 임베딩 모델이 없으면 null → 글자 검색만
   } catch {
-    return null; // 엔진이 꺼져 있거나 임베딩 모델이 없으면 글자 검색만
+    return null;
   }
 }
 function cosine(a, b) {
