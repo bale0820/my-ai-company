@@ -12,6 +12,7 @@ import Knowledge from './Knowledge.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import Loops from './Loops.jsx';
+import GameStudio from './GameStudio.jsx';
 import { startRecording, stopRecording, cancelRecording, speak, stopSpeaking } from './voice.js';
 import { cleanError } from './util.js';
 
@@ -355,6 +356,7 @@ export default function App() {
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'loops' ? 'on' : ''} onClick={() => setTab('loops')}>⏰ 예약</button>
+            <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>🎮 게임</button>
             <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
             <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
             <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
@@ -435,6 +437,7 @@ export default function App() {
           {tab === 'history' && <History project={project} flash={flash} />}
           {tab === 'map' && <CodeMap project={project} />}
           {tab === 'loops' && <Loops agents={agents} projects={projects} flash={flash} />}
+          {tab === 'game' && <GameStudio flash={flash} />}
 
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 

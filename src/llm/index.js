@@ -8,8 +8,12 @@
 
 const providers = {
   // Claude (API 키 방식)
-  async claude({ model, system, messages, maxTokens }) {
+  async claude({ model, system, messages, maxTokens, image }) {
     const Anthropic = require('@anthropic-ai/sdk');
+    if (image) {
+      const last = messages[messages.length - 1];
+      messages = [...messages.slice(0, -1), { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } }, { type: 'text', text: last.content }] }];
+    }
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const res = await client.messages.create({
       model,
@@ -33,7 +37,7 @@ const providers = {
   },
 
   // Claude (계정 로그인 방식): Claude Agent SDK가 PC에 로그인된 Claude 계정을 사용
-  async 'claude-account'({ model, system, messages }) {
+  async 'claude-account'({ model, system, messages, image }) {
     const { query } = await import('@anthropic-ai/claude-agent-sdk'); // ESM 패키지라 동적 import
 
     // API 키가 환경에 있으면 SDK가 키를 우선 사용하므로, 계정 모드에서는 키를 빼고 실행
@@ -43,7 +47,12 @@ const providers = {
     let text = '';
     let usage = { input: 0, output: 0 };
     for await (const m of query({
-      prompt: toTranscript(messages),
+      // 사진이 있으면 SDK 메시지 형식(이미지 + 글)으로 보낸다
+      prompt: image
+        ? (async function* () {
+            yield { type: 'user', message: { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: image.mediaType, data: image.base64 } }, { type: 'text', text: toTranscript(messages) }] }, parent_tool_use_id: null, session_id: '' };
+          })()
+        : toTranscript(messages),
       options: {
         model,
         systemPrompt: system,
@@ -64,8 +73,12 @@ const providers = {
   },
 
   // GPT (OpenAI)
-  async openai({ model, system, messages, maxTokens }) {
+  async openai({ model, system, messages, maxTokens, image }) {
     const OpenAI = require('openai');
+    if (image) {
+      const last = messages[messages.length - 1];
+      messages = [...messages.slice(0, -1), { role: 'user', content: [{ type: 'text', text: last.content }, { type: 'image_url', image_url: { url: `data:${image.mediaType};base64,${image.base64}` } }] }];
+    }
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const res = await client.chat.completions.create({
       model,
@@ -144,11 +157,18 @@ function resolveProvider(provider) {
   return provider;
 }
 
-async function askLLM({ provider, model, system, messages, maxTokens = 1024 }) {
+// image: { mediaType: 'image/jpeg', base64 } — 마지막 질문에 화면 사진을 붙인다 (Claude·GPT만 볼 수 있음)
+const SEES_IMAGES = new Set(['claude', 'claude-account', 'openai']);
+async function askLLM({ provider, model, system, messages, maxTokens = 1024, image = null }) {
   const actual = resolveProvider(provider);
   const fn = providers[actual];
   if (!fn) throw new Error(`지원하지 않는 provider: ${provider}`);
-  const result = await fn({ model, system, messages, maxTokens });
+  let msgs = messages;
+  if (image && !SEES_IMAGES.has(actual)) {
+    // 이미지를 못 보는 모델: 글로만 묻고 알려 준다
+    msgs = messages.map((m, i) => (i === messages.length - 1 ? { ...m, content: m.content + '\n\n(화면 사진이 첨부됐지만 이 모델은 사진을 볼 수 없다. 글 내용만 보고 답하고, 사진을 보려면 Claude 직원에게 물어보라고 한 줄 안내한다.)' } : m));
+  }
+  const result = await fn({ model, system, messages: msgs, maxTokens, image: SEES_IMAGES.has(actual) ? image : null });
   return { ...result, provider: actual, model: result.model || model };
 }
 

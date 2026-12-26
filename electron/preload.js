@@ -79,6 +79,17 @@ contextBridge.exposeInMainWorld('company', {
     logs: () => call('local:logs'),
     vcredist: () => call('local:vcredist'),
   },
+  game: {
+    list: () => call('game:list'),
+    start: (id) => call('game:start', { id }),
+    check: (id) => call('game:check', { id }),
+    markDone: (id, stepId) => call('game:markDone', { id, stepId }),
+    reset: (id) => call('game:reset', { id }),
+    action: (id, name) => call('game:action', { id, name }),
+    ask: (id, question, screenshot) => call('game:ask', { id, question, screenshot }),
+    openGuide: () => call('game:openGuide'),
+    openFolder: (id) => call('game:openFolder', { id }),
+  },
   voice: {
     status: () => call('voice:status'),
     pull: (id) => call('voice:pull', { id }),

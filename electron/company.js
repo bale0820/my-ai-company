@@ -79,7 +79,7 @@ function loadDepartments() {
       list.unshift(JSON.parse(JSON.stringify(def)));
       changed = true;
     }
-    if (!list.some((d) => d.id === def.id) && def.id === 'lab') {
+    if (!list.some((d) => d.id === def.id) && (def.id === 'lab' || def.id === 'game')) {
       list.push(JSON.parse(JSON.stringify(def)));
       changed = true;
     }
@@ -420,6 +420,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
 - 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI → 🧩 내장 엔진(기본, 따로 설치 없음)에서 추천 모델 받기(엔진도 자동으로 같이 받음) → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC에서 📡 공유를 켜고, 노트북에서 💻 다른 PC에 주소와 공유 키 입력. 🦙 Ollama도 선택 가능
 - 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
+- 🎮 게임: 🎮 게임 탭 → Unity 따라 하기 튜토리얼(🧪 물리 시뮬레이션 실험실) ▶ 시작 → 항상 위에 뜨는 📌 가이드 창에서 단계별 조작 안내, Unity에서 Ctrl+S 하면 프로젝트 파일을 읽어 자동 확인, ❓ 질문(📸 화면 첨부 가능)은 🎮 게임개발팀 도유니가 답함
 - ⏰ 예약: ⏰ 예약 탭에서 직원·프로젝트·할 일·언제(매일/평일/매주/N분(15분 이상)/한 번)·멈춤 조건(횟수/날짜/[완료]) 필수·완료 기준(사내 AI가 무료로 검사) 설정 → 정해진 때 자동 실행·보고, 연속 3번 실패하면 멈춤. 프로그램이 켜져 있어야 동작
 - 🎙️ 음성: ⚙️ 설정 → 🎙️ 음성 비서에서 받아쓰기 모델(small 추천) 받기 → 대화창 🎙️ 버튼 또는 Ctrl+Shift+Space(어디서든 한비서에게). 받아쓰기는 내 PC에서(무료), 🔊 답변 읽기는 Windows 음성
 - 🗺️ 코드 지도: 직원이 프로젝트에서 일할 때 파일 목록과 주요 함수·클래스·연결된 파일을 정리한 지도를 먼저 전달 → 파일을 찾아 헤매는 토큰 절약. 🗺️ 지도 탭에서 내용·크기 확인, ⚙️ 설정에서 끄기 가능
@@ -436,7 +437,8 @@ function withSnapshot(messages) {
 }
 
 // ── 일반 대화 ────────────────────────────────────────────────────
-async function chat(agentId, message, { forceOriginal = false, reask = false } = {}) {
+// image: 화면 사진(따라 하기 가이드의 📸), context: 기록에는 안 남기고 이번 질문에만 붙이는 배경 정보
+async function chat(agentId, message, { forceOriginal = false, reask = false, image = null, context = '' } = {}) {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
   const key = histKey(agentId, '');
@@ -459,7 +461,7 @@ async function chat(agentId, message, { forceOriginal = false, reask = false } =
     // 🔀 자동 분배: 쉬운 질문은 사내 AI가 같은 직원 역할로 대신 답한다 (0원)
     const isLocalAgent = resolveProvider(agent.provider) === 'local';
     let route = null;
-    if (!forceOriginal && !isLocalAgent && getSettings().autoRoute && process.env.MYCO_LOCAL_MODEL) {
+    if (!forceOriginal && !image && !isLocalAgent && getSettings().autoRoute && process.env.MYCO_LOCAL_MODEL) {
       route = await classify(message, (a) => askLLM({ provider: 'local', model: 'local:auto', ...a }));
     }
     let useLocal = route?.level === 'easy';
@@ -477,9 +479,11 @@ async function chat(agentId, message, { forceOriginal = false, reask = false } =
         while (msgs.length > 1 && msgs[msgs.length - 1].role !== 'user') msgs.pop(); // 다시 묻기: 사내 AI의 답은 빼고 질문으로 끝나게
         const out = isChief(agent) ? withSnapshot(msgs) : msgs.map((m) => ({ ...m }));
         if (kb.block) out[out.length - 1].content = kb.block + out[out.length - 1].content;
+        if (context) out[out.length - 1].content = context + '\n\n[CEO 질문]\n' + out[out.length - 1].content;
         return out;
       })(),
       maxTokens: 1024,
+      image: local ? null : image,
     });
     let result;
     let note = '';

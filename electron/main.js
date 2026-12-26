@@ -41,7 +41,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -55,6 +55,52 @@ handle('agents:list', () => company.listAgents());
 handle('departments:list', () => company.listDepartments());
 handle('departments:addTerm', ({ departmentId, term, meaning }) => company.addTerm(departmentId, term, meaning));
 handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(departmentId, term));
+// 🎮 게임 스튜디오 (Unity 따라 하기)
+const game = require('./game');
+let guideWin = null;
+// 항상 위에 떠 있는 작은 가이드 창: Unity 옆에 두고 단계를 따라 한다
+function openGuide() {
+  if (guideWin && !guideWin.isDestroyed()) { guideWin.show(); guideWin.focus(); return true; }
+  const { screen } = require('electron');
+  const wa = screen.getPrimaryDisplay().workArea;
+  guideWin = new BrowserWindow({
+    width: 420, height: Math.min(720, wa.height - 40), x: wa.x + wa.width - 440, y: wa.y + 20,
+    minWidth: 340, minHeight: 360, alwaysOnTop: true, title: '🎮 따라 하기', backgroundColor: '#14161a',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false },
+  });
+  guideWin.setAlwaysOnTop(true, 'floating');
+  guideWin.setMenuBarVisibility(false);
+  if (process.env.VITE_DEV_SERVER_URL) guideWin.loadURL(process.env.VITE_DEV_SERVER_URL + '#guide');
+  else guideWin.loadFile(path.join(__dirname, '..', 'renderer', 'dist', 'index.html'), { hash: 'guide' });
+  guideWin.on('closed', () => { guideWin = null; });
+  return true;
+}
+// 📸 지금 화면 찍기 (가이드 창은 잠깐 숨겨서 Unity 화면만)
+async function captureScreen() {
+  const { desktopCapturer, screen } = require('electron');
+  const hadGuide = guideWin && !guideWin.isDestroyed() && guideWin.isVisible();
+  if (hadGuide) { guideWin.hide(); await new Promise((r) => setTimeout(r, 250)); }
+  try {
+    const d = screen.getPrimaryDisplay();
+    const scale = Math.min(1, 1600 / d.size.width);
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: Math.round(d.size.width * scale), height: Math.round(d.size.height * scale) } });
+    const src = sources.find((s) => String(s.display_id) === String(d.id)) || sources[0];
+    if (!src) throw new Error('화면을 찍지 못했어요');
+    return { mediaType: 'image/jpeg', base64: src.thumbnail.toJPEG(72).toString('base64') };
+  } finally {
+    if (hadGuide) guideWin.showInactive();
+  }
+}
+handle('game:list', () => game.list());
+handle('game:start', ({ id }) => game.start(id));
+handle('game:check', ({ id }) => game.check(id));
+handle('game:markDone', ({ id, stepId }) => game.markDone(id, stepId));
+handle('game:reset', ({ id }) => game.reset(id));
+handle('game:action', ({ id, name }) => game.action(id, name));
+handle('game:ask', async ({ id, question, screenshot }) => game.ask(id, question, screenshot ? await captureScreen() : null));
+handle('game:openGuide', () => openGuide());
+handle('game:openFolder', ({ id }) => shell.openPath(game.check(id).tutorial.projectDir));
+
 // 🎙️ 음성 비서
 // Ctrl+Shift+Space: 어디서든 눌러서 한비서에게 말하기
 const HOTKEY = 'CommandOrControl+Shift+Space';
@@ -363,6 +409,7 @@ app.whenReady().then(async () => {
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
   require('./knowledge').init(app.getPath('userData'));
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
+  game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로
@@ -402,6 +449,7 @@ app.on('before-quit', () => {
   market.stopAll(); // 실행 중인 마켓 앱 정리
   require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
   loops.stopAll();
+  game.stop();
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

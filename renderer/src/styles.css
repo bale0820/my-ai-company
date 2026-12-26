@@ -469,3 +469,43 @@ button.mic-btn.rec { background: #b91c1c !important; border-color: #ef4444 !impo
 button.mic-btn.stt { background: #1e3a8a !important; color: #fff !important; }
 .loop-body button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }
 .loop-body button { border-radius: 6px; padding: 4px 12px; font-size: 12px; cursor: pointer; }
+/* 🎮 게임 스튜디오 · 가이드 창 */
+.game-studio { display: flex; flex-direction: column; gap: 10px; }
+.unity-status { display: flex; gap: 16px; font-size: 13px; background: #15181d; border: 1px solid #2a2e36; border-radius: 8px; padding: 8px 12px; }
+.tut-list { display: flex; flex-direction: column; gap: 8px; }
+.tut-card { display: flex; gap: 12px; justify-content: space-between; align-items: center; background: #15181d; border: 1px solid #2a2e36; border-radius: 10px; padding: 12px; }
+.tut-card > div:first-child { flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.tut-card.soon { opacity: .6; border-style: dashed; }
+.tut-card .col { display: flex; flex-direction: column; gap: 4px; }
+.tut-card button { border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+.tut-card button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; font-size: 12px; }
+.guide-bar { height: 6px; background: #2a2e36; border-radius: 3px; overflow: hidden; }
+.guide-bar div { height: 100%; background: linear-gradient(90deg, #22c55e, #84cc16); transition: width .4s; }
+.steps-all { display: flex; flex-direction: column; gap: 6px; }
+.step-card { background: #15181d; border: 1px solid #2a2e36; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.step-card.current { border-color: #3b82f6; box-shadow: 0 0 0 1px #1e3a8a inset; }
+.step-card.passed { opacity: .75; }
+.step-title { display: flex; align-items: center; gap: 8px; }
+.step-no { width: 24px; height: 24px; border-radius: 50%; background: #1e293b; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; flex: none; }
+.step-card.current .step-no { background: #2563eb; color: #fff; }
+.step-goal { color: #cbd5e1; }
+.step-how { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.5; }
+.step-tip { background: #1c1710; border-left: 3px solid #eab308; padding: 4px 8px; border-radius: 4px; }
+.step-code pre { margin: 4px 0 0; background: #0b0d10; border: 1px solid #2a2e36; border-radius: 6px; padding: 8px; font-size: 11.5px; max-height: 260px; overflow: auto; white-space: pre; }
+.step-fail { background: #1f1214; border-left: 3px solid #ef4444; padding: 5px 8px; border-radius: 4px; }
+.step-ok { background: #0f2418; border-left: 3px solid #22c55e; padding: 5px 8px; border-radius: 4px; }
+.step-card button { border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+.step-card button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }
+.guide { display: flex; flex-direction: column; gap: 8px; padding: 10px; height: 100vh; box-sizing: border-box; background: #14161a; color: #e5e7eb; font-size: 13px; }
+.guide-head { display: flex; justify-content: space-between; align-items: center; }
+.guide-cheer { background: #0f2418; border: 1px solid #166534; color: #bbf7d0; border-radius: 8px; padding: 8px; text-align: center; animation: cheer .5s; }
+@keyframes cheer { from { transform: scale(.9); opacity: 0; } }
+.guide-steps { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+.guide-ask { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid #2a2e36; padding-top: 8px; }
+.guide-ask input[type=text], .guide-ask .row input { flex: 1; background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 7px 8px; }
+.guide-ask label.inline { display: flex; gap: 6px; align-items: center; }
+.guide-answer { background: #10161f; border: 1px solid #1e3a5f; border-radius: 8px; padding: 8px; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+.tabs { display: flex; flex-wrap: nowrap !important; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; flex: none; }
+.tabs button { white-space: nowrap; flex: none; padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px !important; }
+.guide-steps button.link, .guide button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 4px; }
+.tut-card .col > button:first-child { background: #2563eb; color: #fff; border: 0; }
