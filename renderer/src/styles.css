@@ -422,3 +422,12 @@ div.desk { cursor: pointer; }
 .share-box { display: flex; flex-direction: column; gap: 4px; font-size: 12px; background: #0f1114; border: 1px solid #2a2e36; border-radius: 6px; padding: 8px; margin-top: 6px; }
 .share-box code { margin-right: 6px; }
 .badge.run { background: #14532d; color: #bbf7d0; margin-left: 6px; }
+/* 🗺️ 코드 지도 */
+.codemap { display: flex; flex-direction: column; gap: 10px; }
+.cm-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.cm-stats > div { background: #15181d; border: 1px solid #2a2e36; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 2px; }
+.cm-stats b { font-size: 18px; }
+.cm-stats span { font-size: 11px; color: #8b909a; }
+.cm-explain { background: #10161f; border: 1px solid #1e3a5f; border-radius: 8px; padding: 10px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.cm-flow { margin: 0; font-size: 12px; color: #bfdbfe; white-space: pre-wrap; font-family: ui-monospace, Consolas, monospace; }
+.cm-text { max-height: 360px !important; white-space: pre; font-size: 12px; }

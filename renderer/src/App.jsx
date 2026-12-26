@@ -10,6 +10,7 @@ import Market from './Market.jsx';
 import ProjectRun from './ProjectRun.jsx';
 import Knowledge from './Knowledge.jsx';
 import History from './History.jsx';
+import CodeMap from './CodeMap.jsx';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -290,6 +291,7 @@ export default function App() {
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
             <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
+            <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {tab === 'office' && (
               <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
@@ -365,6 +367,7 @@ export default function App() {
           )}
 
           {tab === 'history' && <History project={project} flash={flash} />}
+          {tab === 'map' && <CodeMap project={project} />}
 
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 

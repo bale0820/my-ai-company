@@ -11,6 +11,7 @@ const { allModels, isKnownModel, modelLabel } = require('../src/pricing');
 const knowledge = require('./knowledge');
 const { classify } = require('../src/router');
 const versions = require('./versions');
+const codemap = require('./codemap');
 const usage = require('./usage');
 const { runInProject } = require('./work');
 
@@ -53,6 +54,7 @@ function init({ companyDir, settingsGetter }) {
   loadDepartments();
   usage.init(DIR);
   versions.init(DIR);
+  codemap.init(DIR);
   sessions = readJson(path.join(DIR, 'sessions.json'), {});
   tasks = readJson(path.join(DIR, 'tasks.json'), []);
   meetings = readJson(path.join(DIR, 'meetings.json'), []);
@@ -418,6 +420,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
 - 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI → 🧩 내장 엔진(기본, 따로 설치 없음)에서 추천 모델 받기(엔진도 자동으로 같이 받음) → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC에서 📡 공유를 켜고, 노트북에서 💻 다른 PC에 주소와 공유 키 입력. 🦙 Ollama도 선택 가능
 - 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
+- 🗺️ 코드 지도: 직원이 프로젝트에서 일할 때 파일 목록과 주요 함수·클래스·연결된 파일을 정리한 지도를 먼저 전달 → 파일을 찾아 헤매는 토큰 절약. 🗺️ 지도 탭에서 내용·크기 확인, ⚙️ 설정에서 끄기 가능
 - 🕰️ 기록: 직원이 프로젝트에서 일하기 전후로 자동 저장 지점. 🕰️ 기록 탭에서 바뀐 파일 보기, ⏪ 이 시점으로 되돌리기, 💾 지금 저장. PC에 Git 없어도 됨, 원래 .git은 안 건드림
 - 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)
 - 🧹: 대화 기록 지우기`;
@@ -525,10 +528,20 @@ async function work(agentId, projectName, message, { taskId } = {}) {
   // 🕰️ 작업 전 저장 지점: 지금까지의 상태(내가 직접 고친 것 포함)를 남긴다
   await versions.snapshot(project, `📸 작업 전 · ${agent.name}: ${short}`).catch(() => null);
   try {
+    // 🗺️ 코드 지도: 파일을 하나씩 찾아 읽는 대신 지도를 먼저 보게 해서 토큰을 줄인다
+    let mapBlock = '';
+    if (getSettings().codeMap !== false) {
+      try {
+        const { block, map } = codemap.promptBlock(project);
+        mapBlock = block;
+        if (block) pushLog(key, { role: 'activity', content: `🗺️ 코드 지도 전달 (파일 ${map.files}개 · 약 ${Math.ceil(map.mapChars / 3.2).toLocaleString()}토큰)` }, ctx);
+      } catch {}
+    }
     result = await runInProject({
       agent,
       project,
       message,
+      extraSystem: mapBlock,
       sessionId: sessions[key],
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
@@ -584,7 +597,7 @@ async function review(reviewerId, workerId, projectName, files) {
         `${worker.name}이(가) 방금 아래 파일을 만들거나 고쳤어. 파일을 읽고 코드 리뷰를 해줘.\n` +
         files.map((f) => `- ${f}`).join('\n') +
         `\n\n형식:\n✅ 좋은 점 (1~2개)\n⚠️ 문제 (버그, 엣지 케이스, 보안) — 파일명:줄 근거와 함께\n💡 제안 (우선순위 순)\n마지막 줄: "판정: 통과" 또는 "판정: 수정 필요"`,
-      extraSystem: '지금은 코드 리뷰어 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.',
+      extraSystem: '지금은 코드 리뷰어 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.' + (getSettings().codeMap !== false ? '\n\n' + (() => { try { return codemap.promptBlock(project).block; } catch { return ''; } })() : ''),
       onEvent: (ev) => ev.kind === 'activity' && pushLog(key, { role: 'activity', content: `🔁 ${ev.text}` }, ctx),
       requestApproval: async () => ({ approved: false, reason: '리뷰는 읽기 전용' }),
     });
@@ -806,7 +819,7 @@ module.exports = {
   bus, init, flushAll,
   listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
   listProjects, createProject, findProject,
-  getHistory, clearHistory, chat, reask, work, versions, review, stop, busyKeys,
+  getHistory, clearHistory, chat, reask, work, versions, codemap, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,

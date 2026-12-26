@@ -48,6 +48,9 @@ handle('agents:list', () => company.listAgents());
 handle('departments:list', () => company.listDepartments());
 handle('departments:addTerm', ({ departmentId, term, meaning }) => company.addTerm(departmentId, term, meaning));
 handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(departmentId, term));
+// 🗺️ 코드 지도
+handle('codemap:info', ({ projectName }) => company.codemap.info(company.findProject(projectName)));
+
 // 🕰️ 버전 기록
 handle('versions:list', async ({ projectName }) => {
   const p = company.findProject(projectName);

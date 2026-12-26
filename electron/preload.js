@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld('company', {
     logs: () => call('local:logs'),
     vcredist: () => call('local:vcredist'),
   },
+  codemap: { info: (projectName) => call('codemap:info', { projectName }) },
   versions: {
     list: (projectName) => call('versions:list', { projectName }),
     changes: (projectName, sha) => call('versions:changes', { projectName, sha }),
