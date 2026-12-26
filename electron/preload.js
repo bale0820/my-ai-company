@@ -79,6 +79,20 @@ contextBridge.exposeInMainWorld('company', {
     logs: () => call('local:logs'),
     vcredist: () => call('local:vcredist'),
   },
+  voice: {
+    status: () => call('voice:status'),
+    pull: (id) => call('voice:pull', { id }),
+    cancel: (id) => call('voice:cancel', { id }),
+    remove: (id) => call('voice:remove', { id }),
+    transcribe: (wav) => call('voice:transcribe', { wav }),
+  },
+  loops: {
+    list: () => call('loops:list'),
+    create: (spec) => call('loops:create', spec),
+    update: (id, patch) => call('loops:update', { id, patch }),
+    remove: (id) => call('loops:remove', { id }),
+    runNow: (id) => call('loops:runNow', { id }),
+  },
   codemap: { info: (projectName) => call('codemap:info', { projectName }) },
   versions: {
     list: (projectName) => call('versions:list', { projectName }),

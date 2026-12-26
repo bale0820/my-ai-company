@@ -114,6 +114,11 @@ const DEFAULTS = {
   localShare: false, // 이 PC의 내장 엔진을 같은 공유기의 다른 PC와 공유
   localShareKey: '',
   localModel: '', // 🏠 사내 AI 기본 모델 (예: qwen3:8b)
+  voiceModel: '', // 🎙️ 받아쓰기 모델 (base | small | turbo)
+  voiceReadAloud: false, // 🔊 답변을 소리로 읽기
+  voiceAutoSend: true, // 받아쓴 말을 바로 보내기
+  voiceName: '', // 읽어 줄 Windows 음성 이름
+  voiceHotkey: true, // Ctrl+Shift+Space로 어디서든 말하기
   codeMap: true, // 🗺️ 프로젝트 작업할 때 코드 지도를 먼저 전달
   autoRoute: true, // 🔀 쉬운 질문은 사내 AI가 대신 답하기 (사내 AI 모델이 있을 때만 동작)
   knowledgeForAll: false, // 📚 지식 창고를 Claude·GPT 직원에게도 사용 (입력 토큰이 조금 늘어남)
@@ -146,6 +151,11 @@ function setSettings(patch) {
   next.knowledgeForAll = !!next.knowledgeForAll;
   next.autoRoute = !!next.autoRoute;
   next.codeMap = next.codeMap !== false;
+  next.voiceReadAloud = !!next.voiceReadAloud;
+  next.voiceAutoSend = next.voiceAutoSend !== false;
+  next.voiceHotkey = next.voiceHotkey !== false;
+  if (!['', 'base', 'small', 'turbo'].includes(next.voiceModel)) next.voiceModel = '';
+  next.voiceName = String(next.voiceName || '').slice(0, 120);
   next.localModel = String(next.localModel || '').trim().slice(0, 80);
   next.ollamaUrl = String(next.ollamaUrl || '').trim().replace(/\/+$/, '');
   if (next.ollamaUrl && !/^https?:\/\/[\w.\-]+(:\d+)?$/.test(next.ollamaUrl)) throw new Error('Ollama 주소 형식이 올바르지 않아요 (예: http://127.0.0.1:11434)');

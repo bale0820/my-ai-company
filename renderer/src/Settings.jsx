@@ -1,4 +1,5 @@
 import LocalAI from './LocalAI.jsx';
+import VoiceSettings from './VoiceSettings.jsx';
 import React, { useEffect, useState } from 'react';
 
 const api = window.company;
@@ -311,6 +312,11 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
         <section>
           <h3>🏠 사내 AI (내 PC · 무료)</h3>
           <LocalAI settings={settings} patch={patch} flash={flash} />
+        </section>
+
+        <section>
+          <h3>🎙️ 음성 비서</h3>
+          <VoiceSettings settings={settings} patch={patch} flash={flash} />
         </section>
 
         <section>

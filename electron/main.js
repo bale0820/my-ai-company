@@ -26,15 +26,22 @@ function createWindow() {
       nodeIntegration: false,
     },
   });
+  // 🎙️ 마이크: 회사 화면(이 창)에서만 허용. 마켓 앱 창(partition 'market-apps')은 따로라 허용 안 됨
+  const own = (url) => url.startsWith('file://') || (process.env.VITE_DEV_SERVER_URL && url.startsWith(process.env.VITE_DEV_SERVER_URL));
+  win.webContents.session.setPermissionRequestHandler((wc, permission, cb, details) => {
+    cb(permission === 'media' && wc === win.webContents && own(details.requestingUrl || wc.getURL()) && (details.mediaTypes || ['audio']).every((t) => t === 'audio'));
+  });
+  win.webContents.session.setPermissionCheckHandler((wc, permission) => permission === 'media' && wc === win.webContents);
   if (process.env.VITE_DEV_SERVER_URL) win.loadURL(process.env.VITE_DEV_SERVER_URL);
   else win.loadFile(path.join(__dirname, '..', 'renderer', 'dist', 'index.html'));
+  return win;
 }
 
 // 회사 이벤트 → 모든 창에 전달 (폰 리모컨은 remote.js가 따로 구독)
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -48,6 +55,35 @@ handle('agents:list', () => company.listAgents());
 handle('departments:list', () => company.listDepartments());
 handle('departments:addTerm', ({ departmentId, term, meaning }) => company.addTerm(departmentId, term, meaning));
 handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(departmentId, term));
+// 🎙️ 음성 비서
+// Ctrl+Shift+Space: 어디서든 눌러서 한비서에게 말하기
+const HOTKEY = 'CommandOrControl+Shift+Space';
+function syncHotkey() {
+  const { globalShortcut } = require('electron');
+  globalShortcut.unregister(HOTKEY);
+  if (!settings.getSettings().voiceHotkey) return;
+  globalShortcut.register(HOTKEY, () => {
+    const w = BrowserWindow.getAllWindows()[0];
+    if (w) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); }
+    company.bus.emit('voice-hotkey');
+  });
+}
+app.on('will-quit', () => require('electron').globalShortcut.unregisterAll());
+const voice = require('./voice');
+handle('voice:status', () => voice.status());
+handle('voice:pull', ({ id }) => voice.pullModel(id));
+handle('voice:cancel', ({ id }) => voice.cancel(id));
+handle('voice:remove', ({ id }) => voice.removeModel(id));
+handle('voice:transcribe', ({ wav }) => voice.transcribe(wav, settings.getSettings().voiceModel));
+
+// ⏰ 예약·반복 작업
+const loops = require('./loops');
+handle('loops:list', () => loops.list());
+handle('loops:create', (spec) => loops.create(spec));
+handle('loops:update', ({ id, patch }) => loops.update(id, patch));
+handle('loops:remove', ({ id }) => loops.remove(id));
+handle('loops:runNow', ({ id }) => loops.runNow(id));
+
 // 🗺️ 코드 지도
 handle('codemap:info', ({ projectName }) => company.codemap.info(company.findProject(projectName)));
 
@@ -127,6 +163,7 @@ handle('settings:set', (patch) => {
   const next = settings.setSettings(patch);
   syncRemote();
   require('./local-ai').publish(); // 사내 AI 주소·기본 모델 반영
+  syncHotkey();
   company.bus.emit('agents-changed'); // 연결 방식이 바뀌면 직원 표시 갱신
   return next;
 });
@@ -325,6 +362,22 @@ app.whenReady().then(async () => {
   settings.applyToProcessEnv(); // 앱 저장 값 + PC 환경변수 불러오기
   company.init({ companyDir: COMPANY_DIR, settingsGetter: settings.getSettings });
   require('./knowledge').init(app.getPath('userData'));
+  voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
+  company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
+  loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
+  // 예약 작업 결과: 창이 안 보이면 Windows 알림으로
+  company.bus.on('loop-report', (r) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win && win.isFocused()) return;
+    try {
+      const { Notification } = require('electron');
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: `⏰ ${r.name} ${r.ok ? '완료' : '실패'}`, body: (r.stopped ? r.stopped + ' · ' : '') + String(r.summary || '').slice(0, 120) });
+        n.on('click', () => { if (win) { win.show(); win.focus(); } });
+        n.show();
+      }
+    } catch {}
+  });
   {
     const localAi = require('./local-ai');
     localAi.init({ settings: settings.getSettings, setSettings: (p) => settings.setSettings(p), bus: company.bus, userDataDir: app.getPath('userData') });
@@ -340,6 +393,7 @@ app.whenReady().then(async () => {
   process.env.MYCO_GPT_SCRATCH = path.join(app.getPath('userData'), 'gpt-chat');
   await Promise.all([settings.claudeAuthStatus(), codexEngine.authStatus()]); // Claude · ChatGPT 로그인 여부 확인
   createWindow();
+  syncHotkey();
   syncRemote();
   updater.init({ onStatus: (st) => broadcast('company:update-status', st) });
 });
@@ -347,6 +401,7 @@ app.on('before-quit', () => {
   company.flushAll(); // 꺼지기 전에 기록 저장
   market.stopAll(); // 실행 중인 마켓 앱 정리
   require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
+  loops.stopAll();
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

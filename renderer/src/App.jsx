@@ -11,6 +11,8 @@ import ProjectRun from './ProjectRun.jsx';
 import Knowledge from './Knowledge.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
+import Loops from './Loops.jsx';
+import { startRecording, stopRecording, cancelRecording, speak, stopSpeaking } from './voice.js';
 import { cleanError } from './util.js';
 
 export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
@@ -53,6 +55,13 @@ export default function App() {
   const chatEnd = useRef(null);
   const inputRef = useRef(null);
   const view = useRef({ agentId: null, projectName: '' }); // 이벤트 핸들러에서 최신 선택값 참조
+  // 🎙️ 음성
+  const [mic, setMic] = useState('idle'); // idle | rec | stt
+  const [micSec, setMicSec] = useState(0);
+  const voiceCfg = useRef({});
+  const micRef = useRef('idle');
+  const agentsRef = useRef([]);
+  const sendRef = useRef(null);
 
   const key = (agentId, projectName) => `${agentId}::${projectName || ''}`;
   const currentKey = current ? key(current.id, project?.name) : '';
@@ -79,7 +88,10 @@ export default function App() {
       // 대화 기록 한 줄 추가 (내 지시, 직원 답변, 활동, 리뷰) → 지금 보고 있는 화면이면 바로 표시
       api.on('agent-event', ({ agentId, projectName, entry }) => {
         const v = view.current;
-        if (v.agentId === agentId && (v.projectName || '') === (projectName || '')) setMessages((m) => [...m, entry]);
+        if (v.agentId === agentId && (v.projectName || '') === (projectName || '')) {
+          setMessages((m) => [...m, entry]);
+          if (entry.role === 'assistant' && voiceCfg.current.voiceReadAloud) speak(entry.content, voiceCfg.current.voiceName); // 🔊 답변 읽기
+        }
         if (entry.role === 'assistant' || entry.role === 'review') {
           refreshCost();
           refreshAgents(); // 실제로 쓴 연결(구독/API/mock)이 책상 표시와 어긋나지 않게
@@ -94,6 +106,14 @@ export default function App() {
       }),
       api.on('projects-changed', async () => setProjects(await api.projects.list())),
       api.on('update-status', setUpdate),
+      // Ctrl+Shift+Space: 한비서에게 말하기 (한 번 더 누르면 녹음 끝)
+      api.on('voice-hotkey', async () => {
+        if (micRef.current === 'rec') return toggleMic();
+        if (micRef.current !== 'idle') return;
+        const chief = agentsRef.current.find((a) => a.departmentId === 'office');
+        if (chief) await open(chief, null);
+        toggleMic();
+      }),
       api.on('models-changed', async () => setModels(await api.models.list())),
       api.market.on('apps-changed', refreshRunning),
       api.market.on('app-stopped', refreshRunning),
@@ -159,12 +179,44 @@ export default function App() {
     }
   }
 
+  // 🎙️ 녹음 시작/끝 → 받아쓰기 → (설정에 따라) 바로 보내기
+  function setMicState(v) {
+    micRef.current = v;
+    setMic(v);
+  }
+  async function toggleMic() {
+    if (micRef.current === 'idle') {
+      try {
+        stopSpeaking();
+        await startRecording();
+        setMicState('rec');
+        setMicSec(0);
+      } catch (err) {
+        flash('⚠️ 마이크를 쓸 수 없어요. Windows 설정 → 개인 정보 → 마이크에서 앱 접근을 켜 주세요. (' + cleanError(err) + ')');
+      }
+    } else if (micRef.current === 'rec') {
+      setMicState('stt');
+      try {
+        const wav = await stopRecording();
+        if (!wav) return flash('🎙️ 너무 짧아요. 버튼을 누르고 말한 다음 다시 누르세요.');
+        const r = await api.voice.transcribe(wav);
+        if (!r.text) return flash('🎙️ 알아들은 말이 없어요. 다시 말해 주세요.');
+        if (voiceCfg.current.voiceAutoSend !== false && sendRef.current) sendRef.current(r.text);
+        else { setInput(r.text); inputRef.current?.focus(); }
+      } catch (err) {
+        flash('⚠️ ' + cleanError(err));
+      } finally {
+        setMicState('idle');
+      }
+    }
+  }
+
   // 보내면 끝: 내 메시지와 답변은 모두 agent-event로 들어온다
-  async function send(e) {
-    e.preventDefault();
-    const text = input.trim();
+  async function send(e, spoken) {
+    e?.preventDefault();
+    const text = (spoken ?? input).trim();
     if (!text || !current || busy) return;
-    setInput('');
+    if (!spoken) setInput('');
     try {
       if (project) await api.agents.work(current.id, project.name, text);
       else await api.agents.chat(current.id, text);
@@ -205,6 +257,19 @@ export default function App() {
       flash('⚠️ ' + cleanError(err));
     }
   }
+
+  sendRef.current = (text) => send(null, text);
+  agentsRef.current = agents;
+  // 녹음 시간 표시 (2분이면 자동으로 끝)
+  useEffect(() => {
+    if (mic !== 'rec') return;
+    const t = setInterval(() => setMicSec((x) => { if (x + 1 >= 120) toggleMic(); return x + 1; }), 1000);
+    return () => clearInterval(t);
+  }, [mic]);
+  // 음성 설정 불러오기 (설정 창을 닫을 때마다 다시)
+  useEffect(() => {
+    if (modal === null) api.settings.get().then((r) => { voiceCfg.current = r.settings || {}; }).catch(() => {});
+  }, [modal]);
 
   function askTerm(term) {
     setInput(`"${term}"이(가) 뭐야? 우리 회사 일에 빗대서 쉽게 설명해줘`);
@@ -289,6 +354,7 @@ export default function App() {
             <button className={tab === 'office' ? 'on' : ''} onClick={() => setTab('office')}>🏢 사무실</button>
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
+            <button className={tab === 'loops' ? 'on' : ''} onClick={() => setTab('loops')}>⏰ 예약</button>
             <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
             <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
             <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
@@ -368,6 +434,7 @@ export default function App() {
 
           {tab === 'history' && <History project={project} flash={flash} />}
           {tab === 'map' && <CodeMap project={project} />}
+          {tab === 'loops' && <Loops agents={agents} projects={projects} flash={flash} />}
 
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 
@@ -414,7 +481,10 @@ export default function App() {
                   </button>
                 )}
                 {m.role === 'assistant' && !m.content.startsWith('⚠️') && !m.content.startsWith('📌') && (
-                  <button className="pin-btn" title="📚 지식 창고에 저장 (다음부터 참고)" onClick={() => pin(i)}>📌</button>
+                  <span className="msg-tools">
+                    <button title="🔊 소리로 듣기" onClick={() => speak(m.content, voiceCfg.current.voiceName)}>🔊</button>
+                    <button title="📚 지식 창고에 저장 (다음부터 참고)" onClick={() => pin(i)}>📌</button>
+                  </span>
                 )}
               </div>
             ))}
@@ -431,6 +501,15 @@ export default function App() {
               placeholder={project ? `${project.name}에서 할 일 지시` : dept ? `${dept.name}에 질문하거나 지시하기` : '지시 내용 입력'}
               disabled={!current}
             />
+            <button
+              type="button"
+              className={'mic-btn ' + mic}
+              disabled={!current || mic === 'stt'}
+              title="말로 지시하기 (Ctrl+Shift+Space: 어디서든 한비서에게)"
+              onClick={toggleMic}
+            >
+              {mic === 'rec' ? `⏹ ${micSec}s` : mic === 'stt' ? '✍️…' : '🎙️'}
+            </button>
             {busy && project ? (
               <button type="button" className="stop" onClick={() => api.agents.stop(current.id, project.name)}>중지</button>
             ) : (

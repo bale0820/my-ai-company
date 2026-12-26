@@ -53,7 +53,7 @@ function progress(id, data) {
 }
 
 // ── 파일 받기 (진행률, 이어받기, SHA-256 검사) ─────────────────────
-async function download(url, dest, { id, sha256, size, signal, headers = {} }) {
+async function download(url, dest, { id, sha256, size, signal, headers = {}, onProgress }) {
   const part = dest + '.part';
   let start = 0;
   const hash = crypto.createHash('sha256');
@@ -68,7 +68,7 @@ async function download(url, dest, { id, sha256, size, signal, headers = {} }) {
     // 서버가 이어받기를 지원하지 않음 → 처음부터
     await res.body?.cancel().catch(() => {});
     fs.rmSync(part, { force: true });
-    return download(url, dest, { id, sha256, size, signal, headers });
+    return download(url, dest, { id, sha256, size, signal, headers, onProgress });
   }
   const total = size || (start + Number(res.headers.get('content-length') || 0)) || null;
   const out = fs.createWriteStream(part, { flags: start ? 'a' : 'w' });
@@ -82,7 +82,7 @@ async function download(url, dest, { id, sha256, size, signal, headers = {} }) {
       done += buf.length;
       if (Date.now() - last > 400) {
         last = Date.now();
-        progress(id, { status: '받는 중', percent: total ? Math.floor((done / total) * 100) : null, totalGb: total ? +(total / 1e9).toFixed(2) : null });
+        (onProgress || ((d) => progress(id, d)))({ status: '받는 중', percent: total ? Math.floor((done / total) * 100) : null, totalGb: total ? +(total / 1e9).toFixed(2) : null });
       }
     }
   } finally {
