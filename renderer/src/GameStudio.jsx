@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { StepCard } from './Guide.jsx';
+import GameMaker from './GameMaker.jsx';
 
 const api = window.company;
 
 // 🎮 게임 탭: Unity 상태 + 따라 하기 튜토리얼
-export default function GameStudio({ flash }) {
+export default function GameStudio({ flash, agents }) {
+  const [mode, setMode] = useState('make'); // make | learn
   const [list, setList] = useState([]);
   const [view, setView] = useState(null);
 
@@ -27,8 +29,16 @@ export default function GameStudio({ flash }) {
   }
 
   const unity = view?.unity;
+  const modeBar = (
+    <div className="seg two">
+      <button className={mode === 'make' ? 'on' : ''} onClick={() => setMode('make')}>🪄 프롬프트로 만들기<small>AI가 게임을 만들어 줌</small></button>
+      <button className={mode === 'learn' ? 'on' : ''} onClick={() => setMode('learn')}>📚 따라 하기<small>내가 직접 조작하며 배움</small></button>
+    </div>
+  );
+  if (mode === 'make') return <div className="game-studio">{modeBar}<GameMaker agents={agents} flash={flash} /></div>;
   return (
     <div className="game-studio">
+      {modeBar}
       <div className="run-head">
         <b>🎮 게임 스튜디오</b>
         <span className="badge">Unity</span>

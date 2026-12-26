@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'release', '.next', 'coverage', '__pycache__', '.venv', 'venv', '.myco-releases', '.cache', 'target', 'out', '.idea', '.vscode', 'vendor']);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'release', '.next', 'coverage', '__pycache__', '.venv', 'venv', '.myco-releases', '.cache', 'target', 'out', '.idea', '.vscode', 'vendor', 'Library', 'Temp', 'Logs', 'UserSettings', 'Builds']);
 const LOCKS = new Set(['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'poetry.lock', 'Cargo.lock', 'composer.lock', '.DS_Store']);
 const MAX_FILE = 300 * 1024; // 이보다 큰 파일은 이름만 (번들·데이터 파일일 가능성)
 const MAX_FILES = 2000;

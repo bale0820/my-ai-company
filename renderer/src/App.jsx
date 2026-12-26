@@ -437,7 +437,7 @@ export default function App() {
           {tab === 'history' && <History project={project} flash={flash} />}
           {tab === 'map' && <CodeMap project={project} />}
           {tab === 'loops' && <Loops agents={agents} projects={projects} flash={flash} />}
-          {tab === 'game' && <GameStudio flash={flash} />}
+          {tab === 'game' && <GameStudio flash={flash} agents={agents} />}
 
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 

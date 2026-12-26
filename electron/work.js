@@ -7,7 +7,7 @@ const { resolveProvider, sdkUsage } = require('../src/llm');
 const TOOLS = ['Read', 'Glob', 'Grep', 'Write', 'Edit', 'Bash'];
 const READ_ONLY = ['Read', 'Glob', 'Grep']; // 결재 없이 자동 허용
 // 토큰 낭비 방지: 거대한 자동 생성 폴더는 읽지 못하게 막는다
-const IGNORED_DIRS = ['node_modules', '.git', 'dist', 'build', 'release', '.next', 'coverage', '__pycache__', '.venv'];
+const IGNORED_DIRS = ['node_modules', '.git', 'dist', 'build', 'release', '.next', 'coverage', '__pycache__', '.venv', 'Library', 'Temp', 'Logs', 'UserSettings'];
 function touchesIgnored(...values) {
   return values.some((v) => v && String(v).split(/[\\/]/).some((part) => IGNORED_DIRS.includes(part)));
 }

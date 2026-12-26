@@ -509,3 +509,24 @@ button.mic-btn.stt { background: #1e3a8a !important; color: #fff !important; }
 .tabs button { white-space: nowrap; flex: none; padding-left: 8px !important; padding-right: 8px !important; font-size: 12.5px !important; }
 .guide-steps button.link, .guide button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 4px; }
 .tut-card .col > button:first-child { background: #2563eb; color: #fff; border: 0; }
+/* 🪄 게임 만들기 */
+.seg.two { grid-template-columns: 1fr 1fr; }
+.game-studio .seg button { background: #15181d; border: 1px solid #333842; color: #cbd5e1; border-radius: 8px; padding: 8px 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 13px; cursor: pointer; }
+.game-studio .seg button small { font-size: 10px; color: #8b909a; }
+.game-studio .seg button.on { border-color: #3b82f6; background: #101a2e; color: #fff; }
+.game-maker { display: flex; flex-direction: column; gap: 10px; }
+.game-maker .chips .push { flex: 1; }
+.maker-job { background: #13171d; border: 1px solid #2a2e36; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.design-edit { width: 100%; box-sizing: border-box; background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 8px; font: 12px ui-monospace, Consolas, monospace; }
+.maker-builds { display: grid; gap: 8px; }
+.maker-builds.two { grid-template-columns: 1fr 1fr; }
+.maker-build { background: #15181d; border: 1px solid #2a2e36; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+.maker-status { font-size: 14px; }
+.maker-build button, .maker-job button:not(.link) { border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+.maker-build button.ghost, .maker-job button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }
+.maker-build .row input { flex: 1; background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 6px 8px; }
+.row.wrap { flex-wrap: wrap; }
+button.big-go { background: #16a34a !important; color: #fff; border: 0; font-size: 13px !important; padding: 8px 16px !important; }
+.maker-log { font-size: 12px; color: #9aa0aa; }
+.loop-form .row > button { border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
+.loop-form .row > button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }

@@ -1,0 +1,341 @@
+// 🪄 프롬프트로 게임 만들기: 아이디어·자료 → 기획서 → AI가 Unity 코드 작성 → 프로그램이 Unity를 뒤에서 돌려 씬 조립·빌드
+// → 오류가 나면 오류를 직원에게 돌려줘서 고치게 하고(최대 3번) → 실행 파일(.exe)까지 만든다.
+// AI는 Unity 화면을 누를 수 없으니, "씬을 만들어 주는 에디터 스크립트(MycoSceneBuilder)"를 쓰게 하고 그걸 실행한다.
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+const u = require('./unity');
+
+let FILE = null;
+let PROJECTS = null;
+let company = null;
+let jobs = [];
+const running = new Map(); // jobId -> { child }
+
+const isWin = process.platform === 'win32';
+const MAX_FIX = 3;
+
+const GENRES = {
+  physics: '물리 시뮬레이션 (Rigidbody·Collider·힘·중력을 실험하는 샌드박스)',
+  tycoon: '경영 시뮬레이션 (돈·손님·업그레이드·시간 흐름, 버튼과 숫자 패널 중심)',
+  ecosystem: '생태계·인공생명 시뮬레이션 (개체가 움직이고 먹고 번식하고 죽는 규칙, 개체 수 그래프)',
+  city: '도시·공장 시뮬레이션 (건물 배치, 자원 생산·소비, 효율)',
+  free: '자유 (설명대로)',
+};
+
+// 직원에게 주는 Unity 작업 규칙 (프로그램이 뒤에서 자동으로 조립·빌드할 수 있게)
+const UNITY_RULES = `[Unity 자동 제작 규칙 — 반드시 지킨다]
+1. 모든 파일은 Assets/Myco/ 아래에 만든다. 런타임 스크립트는 Assets/Myco/Scripts/, 에디터 스크립트는 Assets/Myco/Editor/.
+2. 씬은 손으로 만들 수 없다. 대신 Assets/Myco/Editor/MycoSceneBuilder.cs 에 다음을 만든다:
+   - public static class MycoSceneBuilder { public static void Build() { ... } } (네임스페이스 없이)
+   - [MenuItem("My AI Company/씬 다시 만들기")] 도 Build를 부르게 한다.
+   - Build(): EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects) → 오브젝트·컴포넌트·재질·프리팹 생성(생성물은 Assets/Myco/Generated/) →
+     EditorSceneManager.SaveScene(scene, "Assets/Myco/Main.unity") → EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene("Assets/Myco/Main.unity", true) } →
+     AssetDatabase.SaveAssets() → 마지막에 Debug.Log("[MYCO] SCENE_BUILT").
+   - 폴더가 없으면 AssetDatabase.CreateFolder로 먼저 만든다. 다시 실행해도 문제없게(이미 있으면 덮어쓰기).
+3. 추가 패키지(TextMeshPro, Input System, Cinemachine 등)는 쓰지 않는다. 기본 도형(GameObject.CreatePrimitive), 기본 셰이더, 물리, 코드만.
+   UI는 OnGUI(IMGUI)로 만든다 (버튼·슬라이더·숫자 표시). 키보드 입력이 꼭 필요하면 OnGUI의 Event.current로 처리한다.
+4. 시뮬레이션은 화면에 상태(시간, 개체 수, 돈 등)를 OnGUI 패널로 보여 주고, 속도 조절(일시정지/1x/2x/4x)과 초기화 버튼을 넣는다.
+5. 성능: 개체는 최대 수를 정하고(예: 300), 물리 코드는 FixedUpdate에. 카메라가 전체가 보이게 배치한다.
+6. 각 스크립트 맨 위에 한국어 주석으로 역할을 2~3줄 설명한다 (CEO가 공부할 수 있게).
+7. Assets/Myco/Editor/MycoBuild.cs 는 프로그램이 관리하는 파일이니 고치지 않는다.
+8. 다 만들면 만든 파일 목록과 게임 조작법을 짧게 정리해서 답한다.`;
+
+const BUILD_SCRIPT = `// ⚙️ My AI Company가 관리하는 파일 (고치지 마세요): 실행 파일(.exe) 빌드
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEngine;
+
+public static class MycoBuild
+{
+    public static void BuildWindows()
+    {
+        var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+        if (scenes.Length == 0) scenes = new[] { "Assets/Myco/Main.unity" };
+        var report = BuildPipeline.BuildPlayer(scenes, "Builds/Win/Game.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+        Debug.Log("[MYCO] BUILD_RESULT " + report.summary.result);
+        if (report.summary.result != BuildResult.Succeeded) EditorApplication.Exit(1);
+    }
+}
+`;
+
+function init({ companyDir, projectsDir, companyApi }) {
+  FILE = path.join(companyDir, 'game-maker.json');
+  PROJECTS = projectsDir;
+  company = companyApi;
+  try { jobs = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { jobs = []; }
+  for (const j of jobs) if (['planning', 'building'].includes(j.status)) { j.status = j.design ? 'planned' : 'draft'; log(j, '⚠️ 프로그램이 꺼져서 중단됐어요. 다시 시작해 주세요.'); }
+  save();
+}
+function save() {
+  fs.writeFileSync(FILE, JSON.stringify(jobs, null, 2));
+  company?.bus.emit('maker-changed');
+}
+function log(job, text) {
+  job.log = [...(job.log || []), { t: Date.now(), text }].slice(-200);
+  save();
+}
+const find = (id) => {
+  const j = jobs.find((x) => x.id === id);
+  if (!j) throw new Error('없는 제작 작업이에요');
+  return j;
+};
+const projectDir = (name) => path.join(PROJECTS, name);
+function safeName(name) {
+  const n = String(name || '').trim().replace(/[\\/:*?"<>|]/g, '').slice(0, 40);
+  if (!n) throw new Error('게임 이름을 적어 주세요');
+  return n;
+}
+
+// ── 1. 기획서 ─────────────────────────────────────────────────
+function create(spec) {
+  const name = safeName(spec.name);
+  const agents = company.listAgents();
+  const builders = (spec.compare ? spec.builders : [spec.builders?.[0]]).filter(Boolean);
+  if (!builders.length) throw new Error('만들 직원을 골라 주세요');
+  for (const b of builders) {
+    const a = agents.find((x) => x.id === b);
+    if (!a) throw new Error('없는 직원이에요');
+    if (String(a.model).startsWith('local:')) throw new Error('🏠 사내 AI 직원은 파일 작업을 못 해요. Claude나 GPT 직원을 고르세요.');
+  }
+  if (!String(spec.idea || '').trim()) throw new Error('어떤 게임인지 적어 주세요');
+  if (new Set(builders).size !== builders.length) throw new Error('비교할 두 직원을 서로 다르게 골라 주세요');
+  // 비교 모드 프로젝트 이름: 게임-Claude / 게임-GPT (같은 회사 모델끼리면 직원 이름으로)
+  let tags = builders.map(agentTag);
+  if (new Set(tags).size !== tags.length) tags = builders.map((b) => agents.find((x) => x.id === b).name);
+  const job = {
+    id: crypto.randomBytes(5).toString('hex'),
+    name, idea: String(spec.idea).trim().slice(0, 4000), genre: GENRES[spec.genre] ? spec.genre : 'free', dim: spec.dim === '2d' ? '2d' : '3d',
+    materials: String(spec.materials || '').slice(0, 30000),
+    planner: builders[0], builders,
+    status: 'draft', design: '', builds: builders.map((b, i) => ({ agentId: b, projectName: builders.length > 1 ? `${name}-${tags[i]}` : name, status: 'waiting', fixes: 0, exe: null, error: '' })),
+    createdAt: Date.now(), log: [],
+  };
+  jobs.unshift(job);
+  save();
+  return job;
+}
+function agentTag(id) {
+  const a = company.listAgents().find((x) => x.id === id);
+  return a?.provider === 'openai' ? 'GPT' : a?.provider === 'claude' ? 'Claude' : a?.name || id;
+}
+
+async function plan(id, image) {
+  const job = find(id);
+  job.status = 'planning';
+  log(job, '📝 기획서 쓰는 중...');
+  const agent = company.listAgents().find((a) => a.id === job.planner);
+  const context =
+    `[🪄 게임 기획 요청] 이름: ${job.name} / 장르: ${GENRES[job.genre]} / ${job.dim === '2d' ? '2D (위에서 보거나 옆에서 보는 화면)' : '3D'}\n` +
+    (job.materials ? `[CEO가 준 참고 자료]\n${job.materials}\n` : '') +
+    (image ? '[첨부] CEO가 준 참고 그림. 분위기·배치를 참고한다.\n' : '') +
+    '이걸 Unity로 바로 만들 수 있게 짧은 기획서를 쓴다. 형식(마크다운):\n' +
+    '## 한 줄 소개\n## 핵심 규칙 (시뮬레이션 공식·수치 포함)\n## 화면 구성 (오브젝트·카메라·OnGUI 패널)\n## 조작\n## 만들 스크립트 (파일명: 역할)\n## 완성 기준 (체크리스트 5개)\n' +
+    '추가 패키지 없이 기본 도형·물리·OnGUI만 쓴다. 40줄 이내.';
+  try {
+    const e = await company.chat(agent.id, `🪄 "${job.name}" 게임 기획서를 써 줘.\n${job.idea}`, { context, image, forceOriginal: true });
+    if (/^⚠️/.test(e.content)) throw new Error(e.content.replace(/^⚠️\s*/, ''));
+    job.design = e.content;
+    job.status = 'planned';
+    log(job, `📝 ${agent.name}이(가) 기획서를 썼어요. 확인하고 고친 뒤 [만들기 시작]을 누르세요.`);
+  } catch (err) {
+    job.status = 'draft';
+    log(job, '⚠️ 기획 실패: ' + err.message);
+    throw err;
+  }
+  return job;
+}
+
+function updateDesign(id, design) {
+  const job = find(id);
+  if (job.status === 'building') throw new Error('만드는 중에는 고칠 수 없어요');
+  job.design = String(design || '').slice(0, 20000);
+  save();
+  return job;
+}
+
+// ── 2. Unity 뒤에서 돌리기 ─────────────────────────────────────
+function editorFor(dir) {
+  const st = u.status();
+  if (!st.editors.length) throw new Error('Unity 에디터가 없어요. 🎮 게임 탭의 따라 하기 1~2단계(Hub·에디터 설치)를 먼저 해 주세요.');
+  return st.editors[0];
+}
+
+function runUnity(jobId, dir, args, label, timeoutMin = 15) {
+  const ed = u.pickEditor(dir);
+  const logFile = path.join(PROJECTS, `.myco-unity-${crypto.randomBytes(4).toString('hex')}.log`);
+  return new Promise((resolve) => {
+    const child = spawn(ed.exe, ['-batchmode', '-nographics', '-quit', ...args, '-logFile', logFile], { windowsHide: true, stdio: 'ignore' });
+    running.set(jobId, { child });
+    const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMin * 60000);
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      running.delete(jobId);
+      let text = '';
+      try { text = fs.readFileSync(logFile, 'utf8'); } catch {}
+      fs.rmSync(logFile, { force: true });
+      resolve({ code, text, errors: parseErrors(text), label });
+    });
+    child.on('error', (err) => { clearTimeout(timer); resolve({ code: -1, text: err.message, errors: [err.message], label }); });
+  });
+}
+
+// Unity 로그에서 오류만 골라내기
+function parseErrors(text) {
+  const out = [];
+  for (const line of String(text).split(/\r?\n/)) {
+    if (/error CS\d+/.test(line) || /^\s*[\w.]*Exception:/.test(line) || /executeMethod.*(not found|could not be found)/i.test(line) || /Scripts have compiler errors/.test(line) || /^Error building Player/.test(line) || /BuildFailedException|Build completed with a result of 'Failed'/.test(line)) {
+      const l = line.replace(PROJECTS, '').trim();
+      if (!out.includes(l)) out.push(l);
+    }
+  }
+  return out.slice(0, 30);
+}
+const editorOpen = (dir) => fs.existsSync(path.join(dir, 'Temp', 'UnityLockfile'));
+
+async function buildOne(job, b) {
+  const agent = company.listAgents().find((a) => a.id === b.agentId);
+  const dir = projectDir(b.projectName);
+  const step = (s, text) => { b.status = s; if (text) log(job, `[${b.projectName}] ${text}`); else save(); };
+  try {
+    // 1) Unity 프로젝트
+    if (!u.isUnityProject(dir) || !fs.existsSync(path.join(dir, 'ProjectSettings'))) {
+      step('creating', '🆕 Unity 프로젝트 만드는 중 (처음엔 2~5분)...');
+      if (fs.existsSync(dir) && fs.readdirSync(dir).length) throw new Error('프로젝트 폴더가 이미 있고 비어 있지 않아요');
+      const r = await runUnity(job.id, dir, ['-createProject', dir], 'create', 15);
+      if (!fs.existsSync(path.join(dir, 'ProjectSettings'))) throw new Error('Unity 프로젝트를 만들지 못했어요. Unity Hub에서 로그인·라이선스(Personal)를 확인하세요.' + (r.errors[0] ? ' / ' + r.errors[0] : ''));
+    }
+    fs.mkdirSync(path.join(dir, 'Assets', 'Myco', 'Editor'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Assets', 'Myco', 'Editor', 'MycoBuild.cs'), BUILD_SCRIPT);
+
+    // 2) 직원이 코드 작성
+    step('coding', `✍️ ${agent.name}이(가) 코드 쓰는 중... (파일 쓰기는 자동 승인, 명령 실행은 결재)`);
+    const prompt = `🪄 아래 기획서대로 Unity 게임 "${job.name}"을 만들어 줘. 규칙을 꼭 지켜.\n\n${job.design}`;
+    const w = await company.work(agent.id, b.projectName, prompt, { autoApprove: true, extraSystem: UNITY_RULES });
+    if (w && w.ok === false) throw new Error('코드 작성 실패: ' + String(w.entry?.content || '').replace(/^⚠️\s*/, '').slice(0, 200));
+
+    // 3) 씬 조립 → 오류면 고치기 (최대 3번)
+    for (let attempt = 0; ; attempt++) {
+      if (editorOpen(dir)) throw Object.assign(new Error('Unity에서 이 프로젝트가 열려 있어서 뒤에서 조립할 수 없어요. Unity를 닫고 [다시 조립]을 누르거나, Unity 메뉴 My AI Company → 씬 다시 만들기를 누르세요.'), { open: true });
+      step('assembling', `🧱 씬 조립 중${attempt ? ` (수정 후 ${attempt}번째 재시도)` : ''}...`);
+      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-executeMethod', 'MycoSceneBuilder.Build'], 'scene', 15);
+      const ok = /\[MYCO\] SCENE_BUILT/.test(r.text) && fs.existsSync(path.join(dir, 'Assets', 'Myco', 'Main.unity'));
+      if (ok && !r.errors.some((e) => /error CS/.test(e))) break;
+      const errs = r.errors.length ? r.errors : [`씬 조립 표시([MYCO] SCENE_BUILT)가 없어요 (종료 코드 ${r.code})`];
+      if (attempt >= MAX_FIX) throw new Error('오류를 3번 고쳐도 해결이 안 됐어요:\n' + errs.slice(0, 5).join('\n'));
+      b.fixes++;
+      step('fixing', `🛠️ 오류 ${errs.length}개 → ${agent.name}에게 수정 요청 (${b.fixes}/${MAX_FIX})`);
+      await company.work(agent.id, b.projectName, `Unity가 씬 조립(MycoSceneBuilder.Build) 중에 아래 오류를 냈어. 원인을 고쳐 줘. 규칙은 그대로.\n\n${errs.join('\n')}`, { autoApprove: true, extraSystem: UNITY_RULES });
+    }
+
+    // 4) 실행 파일 빌드 (Windows)
+    if (isWin || process.env.MYCO_FAKE_BUILD) {
+      step('building', '📦 실행 파일(.exe) 빌드 중 (2~5분)...');
+      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-buildTarget', 'Win64', '-executeMethod', 'MycoBuild.BuildWindows'], 'player', 20);
+      const exe = path.join(dir, 'Builds', 'Win', 'Game.exe');
+      if (!fs.existsSync(exe)) throw new Error('실행 파일 빌드 실패: ' + (r.errors[0] || `종료 코드 ${r.code}`) + ' (Unity Hub에서 Windows Build Support 모듈이 설치돼 있는지 확인)');
+      b.exe = exe;
+    }
+    step('done', `✅ 완성! ${b.exe ? '🎮 실행을 누르면 게임이 떠요.' : 'Unity로 열어서 ▶를 눌러 보세요.'}`);
+  } catch (err) {
+    b.error = err.message;
+    step(err.open ? 'needs-close' : 'failed', '⚠️ ' + err.message);
+  }
+}
+
+async function build(id) {
+  const job = find(id);
+  if (!job.design) throw new Error('기획서가 없어요');
+  if (job.status === 'building') throw new Error('이미 만드는 중이에요');
+  editorFor(PROJECTS);
+  job.status = 'building';
+  log(job, `🛠️ 제작 시작 (${job.builds.map((b) => b.projectName).join(', ')})`);
+  for (const b of job.builds) { b.status = 'waiting'; b.error = ''; b.fixes = 0; }
+  // 비교 모드도 한 개씩 (Unity를 동시에 여러 개 돌리면 PC가 버거움)
+  (async () => {
+    for (const b of job.builds) await buildOne(job, b);
+    job.status = job.builds.every((b) => b.status === 'done') ? 'done' : 'partial';
+    log(job, job.status === 'done' ? '🎉 모두 완성!' : '일부만 완성됐어요. 실패한 쪽은 [다시 조립]이나 ✏️ 고쳐 줘로 이어서 할 수 있어요.');
+    company.bus.emit('loop-report', { name: `🪄 ${job.name}`, ok: job.status === 'done', summary: job.builds.map((b) => `${b.projectName}: ${b.status}`).join(', ') });
+  })();
+  return job;
+}
+
+// 기존 코드 그대로 조립·빌드만 다시 (Unity를 닫은 뒤 등)
+async function rebuild(id, projectName) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  job.status = 'building';
+  save();
+  (async () => {
+    const dir = projectDir(b.projectName);
+    try {
+      if (editorOpen(dir)) throw Object.assign(new Error('Unity에서 프로젝트를 닫고 다시 눌러 주세요.'), { open: true });
+      log(job, `[${b.projectName}] 🧱 다시 조립·빌드`);
+      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-executeMethod', 'MycoSceneBuilder.Build'], 'scene', 15);
+      if (!/\[MYCO\] SCENE_BUILT/.test(r.text)) throw new Error('씬 조립 실패: ' + (r.errors[0] || '') + ' → ✏️ 고쳐 줘에 오류를 붙여서 요청해 보세요.');
+      if (isWin || process.env.MYCO_FAKE_BUILD) {
+        const p = await runUnity(job.id, dir, ['-projectPath', dir, '-buildTarget', 'Win64', '-executeMethod', 'MycoBuild.BuildWindows'], 'player', 20);
+        const exe = path.join(dir, 'Builds', 'Win', 'Game.exe');
+        if (!fs.existsSync(exe)) throw new Error('실행 파일 빌드 실패: ' + (p.errors[0] || ''));
+        b.exe = exe;
+      }
+      b.status = 'done';
+      b.error = '';
+      log(job, `[${b.projectName}] ✅ 완료`);
+    } catch (err) {
+      b.status = err.open ? 'needs-close' : 'failed';
+      b.error = err.message;
+      log(job, `[${b.projectName}] ⚠️ ${err.message}`);
+    }
+    job.status = job.builds.every((x) => x.status === 'done') ? 'done' : 'partial';
+    save();
+  })();
+  return job;
+}
+
+// ✏️ 고쳐 줘: 말로 수정 요청 → 코드 수정 → 다시 조립·빌드
+async function revise(id, projectName, request) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  if (!String(request || '').trim()) throw new Error('무엇을 고칠지 적어 주세요');
+  job.status = 'building';
+  log(job, `[${b.projectName}] ✏️ 수정 요청: ${String(request).slice(0, 80)}`);
+  (async () => {
+    await company.work(b.agentId, b.projectName, `🪄 게임 "${job.name}" 수정 요청: ${request}\n기획서는 아래와 같고, 규칙은 그대로. MycoSceneBuilder도 같이 맞춰 줘.\n\n${job.design}`, { autoApprove: true, extraSystem: UNITY_RULES });
+    await buildOne(job, b);
+    job.status = job.builds.every((x) => x.status === 'done') ? 'done' : 'partial';
+    save();
+  })();
+  return job;
+}
+
+function play(id, projectName) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  if (!b.exe || !fs.existsSync(b.exe)) throw new Error('실행 파일이 아직 없어요');
+  spawn(b.exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(b.exe) }).unref();
+  return true;
+}
+function openInUnity(id, projectName) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  return u.openProject(projectDir(b.projectName));
+}
+function cancel(id) {
+  const r = running.get(id);
+  try { r?.child.kill(); } catch {}
+  return true;
+}
+function remove(id) {
+  jobs = jobs.filter((j) => j.id !== id);
+  save();
+  return true;
+}
+function list() {
+  return jobs.map((j) => ({ ...j, builds: j.builds.map((b) => ({ ...b, agentName: company.listAgents().find((a) => a.id === b.agentId)?.name || b.agentId })) }));
+}
+
+module.exports = { init, create, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };

@@ -212,4 +212,4 @@ function summary(dir) {
   return lines.join('\n');
 }
 
-module.exports = { status, installHub, openHub, createProject, openProject, isUnityProject, readObjects, latestScene, physicsMaterials, gravity, scripts, prefabs, summary, guidOf, _parseYaml: parseYaml };
+module.exports = { pickEditor, status, installHub, openHub, createProject, openProject, isUnityProject, readObjects, latestScene, physicsMaterials, gravity, scripts, prefabs, summary, guidOf, _parseYaml: parseYaml };

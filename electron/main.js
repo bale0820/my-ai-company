@@ -41,7 +41,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -91,6 +91,19 @@ async function captureScreen() {
     if (hadGuide) guideWin.showInactive();
   }
 }
+const maker = require('./game/maker');
+handle('maker:list', () => maker.list());
+handle('maker:genres', () => maker.GENRES);
+handle('maker:create', (spec) => maker.create(spec));
+handle('maker:plan', ({ id, image }) => maker.plan(id, image || null));
+handle('maker:updateDesign', ({ id, design }) => maker.updateDesign(id, design));
+handle('maker:build', ({ id }) => maker.build(id));
+handle('maker:rebuild', ({ id, projectName }) => maker.rebuild(id, projectName));
+handle('maker:revise', ({ id, projectName, request }) => maker.revise(id, projectName, request));
+handle('maker:play', ({ id, projectName }) => maker.play(id, projectName));
+handle('maker:open', ({ id, projectName }) => maker.openInUnity(id, projectName));
+handle('maker:cancel', ({ id }) => maker.cancel(id));
+handle('maker:remove', ({ id }) => maker.remove(id));
 handle('game:list', () => game.list());
 handle('game:start', ({ id }) => game.start(id));
 handle('game:check', ({ id }) => game.check(id));
@@ -410,6 +423,7 @@ app.whenReady().then(async () => {
   require('./knowledge').init(app.getPath('userData'));
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
   game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
+  maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로

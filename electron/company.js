@@ -420,7 +420,8 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
 - 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI → 🧩 내장 엔진(기본, 따로 설치 없음)에서 추천 모델 받기(엔진도 자동으로 같이 받음) → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC에서 📡 공유를 켜고, 노트북에서 💻 다른 PC에 주소와 공유 키 입력. 🦙 Ollama도 선택 가능
 - 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
-- 🎮 게임: 🎮 게임 탭 → Unity 따라 하기 튜토리얼(🧪 물리 시뮬레이션 실험실) ▶ 시작 → 항상 위에 뜨는 📌 가이드 창에서 단계별 조작 안내, Unity에서 Ctrl+S 하면 프로젝트 파일을 읽어 자동 확인, ❓ 질문(📸 화면 첨부 가능)은 🎮 게임개발팀 도유니가 답함
+- 🪄 프롬프트로 게임 만들기: 🎮 게임 탭 → 🪄 → 장르·아이디어·자료(텍스트/그림) → 📝 기획서 확인·수정 → 🛠️ 만들기(직원이 Unity 코드 작성, 파일 쓰기 자동 승인 → 프로그램이 Unity를 뒤에서 돌려 씬 조립 → 오류는 직원이 최대 3번 고침 → .exe 빌드) → 🎮 실행 / ✏️ 고쳐 줘. 두 직원(예: Claude vs GPT Astra) 비교 가능. Unity가 그 프로젝트를 열고 있으면 닫아야 조립 가능
+- 🎮 게임(따라 하기): 🎮 게임 탭 → Unity 따라 하기 튜토리얼(🧪 물리 시뮬레이션 실험실) ▶ 시작 → 항상 위에 뜨는 📌 가이드 창에서 단계별 조작 안내, Unity에서 Ctrl+S 하면 프로젝트 파일을 읽어 자동 확인, ❓ 질문(📸 화면 첨부 가능)은 🎮 게임개발팀 도유니가 답함
 - ⏰ 예약: ⏰ 예약 탭에서 직원·프로젝트·할 일·언제(매일/평일/매주/N분(15분 이상)/한 번)·멈춤 조건(횟수/날짜/[완료]) 필수·완료 기준(사내 AI가 무료로 검사) 설정 → 정해진 때 자동 실행·보고, 연속 3번 실패하면 멈춤. 프로그램이 켜져 있어야 동작
 - 🎙️ 음성: ⚙️ 설정 → 🎙️ 음성 비서에서 받아쓰기 모델(small 추천) 받기 → 대화창 🎙️ 버튼 또는 Ctrl+Shift+Space(어디서든 한비서에게). 받아쓰기는 내 PC에서(무료), 🔊 답변 읽기는 Windows 음성
 - 🗺️ 코드 지도: 직원이 프로젝트에서 일할 때 파일 목록과 주요 함수·클래스·연결된 파일을 정리한 지도를 먼저 전달 → 파일을 찾아 헤매는 토큰 절약. 🗺️ 지도 탭에서 내용·크기 확인, ⚙️ 설정에서 끄기 가능
@@ -517,7 +518,9 @@ async function reask(agentId) {
 }
 
 // ── 프로젝트에서 일하기 (+ 자동 짝꿍 리뷰) ─────────────────────────
-async function work(agentId, projectName, message, { taskId } = {}) {
+// autoApprove: 🪄 게임 만들기처럼 파일을 많이 쓰는 작업에서 프로젝트 안 파일 쓰기(Write/Edit)와 GPT 계획은 자동 승인
+// (명령 실행 Bash는 그대로 CEO 결재. 작업 전후 🕰️ 저장 지점이 있어서 되돌릴 수 있다)
+async function work(agentId, projectName, message, { taskId, autoApprove = false, extraSystem: extra = '' } = {}) {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
   const project = findProject(projectName);
@@ -547,11 +550,17 @@ async function work(agentId, projectName, message, { taskId } = {}) {
       agent,
       project,
       message,
-      extraSystem: mapBlock,
+      extraSystem: [extra, mapBlock].filter(Boolean).join('\n\n'),
       sessionId: sessions[key],
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
-      requestApproval: (req) => requestApproval({ ...req, key, agentId, agentName: agent.name, projectName, taskId }),
+      requestApproval: (req) => {
+        if (autoApprove && ['Write', 'Edit', 'MultiEdit', 'Plan'].includes(req.toolName)) {
+          pushLog(key, { role: 'activity', content: `✅ 자동 승인: ${req.title}` }, ctx);
+          return Promise.resolve({ approved: true });
+        }
+        return requestApproval({ ...req, key, agentId, agentName: agent.name, projectName, taskId });
+      },
     });
     if (result.sessionId) { sessions[key] = result.sessionId; saveSessions(); }
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage, costUsd: result.costUsd || undefined });
