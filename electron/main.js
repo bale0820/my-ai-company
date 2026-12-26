@@ -58,22 +58,34 @@ handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(
 // 👀 미리보기 눈: 프로젝트를 (안 켜져 있으면 켜서) 보이지 않는 창으로 열고 점검
 const previewCheck = require('./preview-check');
 const secscan = require('./secscan');
+// 웹이면 브라우저로, 창 프로그램이면 새로 뜬 창을 캡처 (🖥️ app-check)
+const appCheck = require('./app-check');
 async function previewFor(projectName) {
   const id = 'p:' + projectName;
   let info = market.appInfo(id);
-  if (!info.running) {
-    const opt = info.runOptions?.[0];
-    if (!opt) throw new Error('실행할 방법을 못 찾았어요 (index.html이나 start 스크립트가 필요해요)');
-    await market.start(id, opt.id);
-  }
-  for (let i = 0; i < 80; i++) {
+  const web = async (url) => {
+    const r = await previewCheck.inspect(url);
+    return { report: { kind: 'web', ...r }, text: previewCheck.reportText(r), image: r.screenshot };
+  };
+  if (info.running?.url) return web(info.running.url);
+  // 창 프로그램은 "실행 전 창 목록"이 있어야 새 창을 찾을 수 있어서, 켜져 있으면 다시 켠다
+  if (info.running) { await market.stop(id); await new Promise((r) => setTimeout(r, 800)); }
+  const opt = info.runOptions?.[0];
+  if (!opt) throw new Error('실행할 방법을 못 찾았어요 (index.html, package.json의 start, main.py, .exe 등이 필요해요)');
+  const before = new Set((await appCheck.listWindows().catch(() => [])).map((w) => w.id));
+  await market.start(id, opt.id);
+  const t0 = Date.now();
+  while (Date.now() - t0 < 25000) {
     info = market.appInfo(id);
-    if (info.running?.url || !info.running) break;
-    await new Promise((r) => setTimeout(r, 500));
+    if (info.running?.url) return web(info.running.url);
+    if (!info.running) break; // 꺼짐 → 아래에서 로그로 보고
+    const fresh = (await appCheck.listWindows().catch(() => [])).filter((w) => !before.has(w.id) && w.name);
+    if (fresh.length) break;
+    await new Promise((r) => setTimeout(r, 700));
   }
-  if (!info.running?.url) throw new Error('실행했지만 웹 주소가 안 나와요 (웹 화면이 없는 프로그램이면 화면 점검을 할 수 없어요)' + (info.errors?.length ? ' / ' + info.errors.slice(-1)[0] : ''));
-  const r = await previewCheck.inspect(info.running.url);
-  return { report: r, text: previewCheck.reportText(r), image: r.screenshot };
+  const r = await appCheck.inspectStarted({ before, isAlive: () => !!market.appInfo(id).running, getLogs: () => market.getLogs(id) || [], label: `${projectName} (${opt.label})`, waitMs: 1500 });
+  if (!r.windowFound && !r.exited) r.note = '창도 웹 주소도 없는 프로그램이에요 (명령줄 프로그램이면 로그만 확인해요)';
+  return { report: r, text: appCheck.reportText(r), image: r.screenshot };
 }
 handle('preview:check', async ({ projectName }) => {
   const p = await previewFor(projectName);
@@ -143,6 +155,9 @@ handle('maker:play', ({ id, projectName }) => maker.play(id, projectName));
 handle('maker:open', ({ id, projectName }) => maker.openInUnity(id, projectName));
 handle('maker:cancel', ({ id }) => maker.cancel(id));
 handle('maker:remove', ({ id }) => maker.remove(id));
+handle('maker:playtest', ({ id, projectName }) => maker.playtest(id, projectName));
+handle('maker:shot', ({ id, projectName }) => maker.shot(id, projectName));
+handle('maker:askScreen', ({ id, projectName, question }) => maker.askScreen(id, projectName, question));
 handle('game:list', () => game.list());
 handle('game:start', ({ id }) => game.start(id));
 handle('game:check', ({ id }) => game.check(id));
@@ -462,7 +477,7 @@ app.whenReady().then(async () => {
   require('./knowledge').init(app.getPath('userData'));
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
   game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
-  maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
+  maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company, appCheck });
   company.setPreviewInspector((name) => previewFor(name));
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });

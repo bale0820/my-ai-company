@@ -425,7 +425,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - ⏰ 예약: ⏰ 예약 탭에서 직원·프로젝트·할 일·언제(매일/평일/매주/N분(15분 이상)/한 번)·멈춤 조건(횟수/날짜/[완료]) 필수·완료 기준(사내 AI가 무료로 검사) 설정 → 정해진 때 자동 실행·보고, 연속 3번 실패하면 멈춤. 프로그램이 켜져 있어야 동작
 - 🎙️ 음성: ⚙️ 설정 → 🎙️ 음성 비서에서 받아쓰기 모델(small 추천) 받기 → 대화창 🎙️ 버튼 또는 Ctrl+Shift+Space(어디서든 한비서에게). 받아쓰기는 내 PC에서(무료), 🔊 답변 읽기는 Windows 음성
 - 🗺️ 코드 지도: 직원이 프로젝트에서 일할 때 파일 목록과 주요 함수·클래스·연결된 파일을 정리한 지도를 먼저 전달 → 파일을 찾아 헤매는 토큰 절약. 🗺️ 지도 탭에서 내용·크기 확인, ⚙️ 설정에서 끄기 가능
-- 👀 화면 점검: ▶ 미리보기 탭 → 👀 화면 점검(스크린샷·콘솔 오류·실패한 요청·로딩 시간) → 🛠️ 고쳐달라고 하기 / 💬 화면 보여 주고 묻기. Claude 직원은 웹 프로젝트 작업 중에 look_at_preview 도구로 직접 화면을 보고 고침
+- 👀 화면 점검: ▶ 미리보기 탭 → 👀 화면 점검. 웹은 스크린샷·콘솔 오류·실패한 요청·로딩 시간, 창 프로그램(데스크톱 앱·Python GUI·.exe)은 새로 뜬 창 캡처 + 실행 로그 오류. 🪄 게임 만들기는 .exe 빌드 후 자동 플레이 테스트(게임 창 캡처 + Unity 로그 예외) → 오류면 직원이 고치고 다시 빌드 → 🛠️ 고쳐달라고 하기 / 💬 화면 보여 주고 묻기. Claude 직원은 웹 프로젝트 작업 중에 look_at_preview 도구로 직접 화면을 보고 고침
 - 🛡️ 출시 전 보안 점검: ▶ 미리보기 탭 → 🛡️(무료 규칙 점검: 코드 속 키·비밀번호, eval, 명령어/SQL 주입, XSS, CORS 전체 허용, .env 미제외, npm 패키지 취약점) → 🤖 AI 정밀 점검(토큰) → 🛠️ 고쳐달라고 하기
 - 🕰️ 기록: 직원이 프로젝트에서 일하기 전후로 자동 저장 지점. 🕰️ 기록 탭에서 바뀐 파일 보기, ⏪ 이 시점으로 되돌리기, 💾 지금 저장. PC에 Git 없어도 됨, 원래 .git은 안 건드림
 - 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)
@@ -445,7 +445,8 @@ let previewInspector = null;
 function setPreviewInspector(fn) {
   previewInspector = fn;
 }
-const isWebProject = (dir) => ['index.html', 'package.json', 'public/index.html', 'src/index.html', 'app.py', 'manage.py'].some((f) => fs.existsSync(path.join(dir, f)));
+// Unity 프로젝트는 빌드가 따로라 제외 (🪄 게임 만들기가 플레이 테스트를 따로 한다)
+const canPreview = (dir) => !fs.existsSync(path.join(dir, 'ProjectSettings', 'ProjectVersion.txt'));
 
 // image: 화면 사진(따라 하기 가이드의 📸), context: 기록에는 안 남기고 이번 질문에만 붙이는 배경 정보
 async function chat(agentId, message, { forceOriginal = false, reask = false, image = null, context = '' } = {}) {
@@ -560,7 +561,7 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
       project,
       message,
       extraSystem: [extra, mapBlock].filter(Boolean).join('\n\n'),
-      previewTool: previewInspector && isWebProject(project.path) ? () => previewInspector(projectName) : null,
+      previewTool: previewInspector && canPreview(project.path) ? () => previewInspector(projectName) : null,
       sessionId: sessions[key],
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),

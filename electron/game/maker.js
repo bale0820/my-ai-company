@@ -11,6 +11,8 @@ let FILE = null;
 let PROJECTS = null;
 let company = null;
 let jobs = [];
+let appCheck = null; // 🖥️ 창 캡처 (main.js가 넣어 줌)
+let SHOTS = null;
 const running = new Map(); // jobId -> { child }
 
 const isWin = process.platform === 'win32';
@@ -61,12 +63,15 @@ public static class MycoBuild
 }
 `;
 
-function init({ companyDir, projectsDir, companyApi }) {
+function init({ companyDir, projectsDir, companyApi, appCheck: ac }) {
   FILE = path.join(companyDir, 'game-maker.json');
+  appCheck = ac || null;
+  SHOTS = path.join(companyDir, 'maker-shots');
+  fs.mkdirSync(SHOTS, { recursive: true });
   PROJECTS = projectsDir;
   company = companyApi;
   try { jobs = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { jobs = []; }
-  for (const j of jobs) if (['planning', 'building', 'interviewing'].includes(j.status)) { j.status = j.design ? 'planned' : 'draft'; log(j, '⚠️ 프로그램이 꺼져서 중단됐어요. 다시 시작해 주세요.'); }
+  for (const j of jobs) if (['planning', 'building', 'interviewing', 'playtesting'].includes(j.status)) { j.status = j.design ? 'planned' : 'draft'; log(j, '⚠️ 프로그램이 꺼져서 중단됐어요. 다시 시작해 주세요.'); }
   save();
 }
 function save() {
@@ -233,6 +238,43 @@ function parseErrors(text) {
 }
 const editorOpen = (dir) => fs.existsSync(path.join(dir, 'Temp', 'UnityLockfile'));
 
+
+// 씬 조립 (컴파일 오류는 직원이 고치게 최대 3번) + Windows 실행 파일 빌드
+async function assembleAndBuild(job, b, agent, dir, step) {
+  for (let attempt = 0; ; attempt++) {
+    if (editorOpen(dir)) throw Object.assign(new Error('Unity에서 이 프로젝트가 열려 있어서 뒤에서 조립할 수 없어요. Unity를 닫고 [다시 조립]을 누르거나, Unity 메뉴 My AI Company → 씬 다시 만들기를 누르세요.'), { open: true });
+    step('assembling', `🧱 씬 조립 중${attempt ? ` (수정 후 ${attempt}번째 재시도)` : ''}...`);
+    const r = await runUnity(job.id, dir, ['-projectPath', dir, '-executeMethod', 'MycoSceneBuilder.Build'], 'scene', 15);
+    const ok = /\[MYCO\] SCENE_BUILT/.test(r.text) && fs.existsSync(path.join(dir, 'Assets', 'Myco', 'Main.unity'));
+    if (ok && !r.errors.some((e) => /error CS/.test(e))) break;
+    const errs = r.errors.length ? r.errors : [`씬 조립 표시([MYCO] SCENE_BUILT)가 없어요 (종료 코드 ${r.code})`];
+    if (b.fixes >= MAX_FIX) throw new Error('오류를 3번 고쳐도 해결이 안 됐어요:\n' + errs.slice(0, 5).join('\n'));
+    b.fixes++;
+    step('fixing', `🛠️ 오류 ${errs.length}개 → ${agent.name}에게 수정 요청 (${b.fixes}/${MAX_FIX})`);
+    await company.work(agent.id, b.projectName, `Unity가 씬 조립(MycoSceneBuilder.Build) 중에 아래 오류를 냈어. 원인을 고쳐 줘. 규칙은 그대로.\n\n${errs.join('\n')}`, { autoApprove: true, extraSystem: UNITY_RULES });
+  }
+  if (isWin || process.env.MYCO_FAKE_BUILD) {
+    step('building', '📦 실행 파일(.exe) 빌드 중 (2~5분)...');
+    const r = await runUnity(job.id, dir, ['-projectPath', dir, '-buildTarget', 'Win64', '-executeMethod', 'MycoBuild.BuildWindows'], 'player', 20);
+    const exe = path.join(dir, 'Builds', 'Win', 'Game.exe');
+    if (!fs.existsSync(exe)) throw new Error('실행 파일 빌드 실패: ' + (r.errors[0] || `종료 코드 ${r.code}`) + ' (Unity Hub에서 Windows Build Support 모듈이 설치돼 있는지 확인)');
+    b.exe = exe;
+  }
+}
+
+// 🎮 자동 플레이 테스트: 만든 .exe를 창 모드로 켜서 → 창 캡처 → Unity 로그의 예외 확인 → 끄기
+const shotFile = (job, b) => path.join(SHOTS, `${job.id}-${b.projectName.replace(/[^\p{L}\p{N}_-]/gu, '_')}.jpg`);
+async function runPlaytest(job, b, step) {
+  if (!appCheck || !b.exe || !fs.existsSync(b.exe)) return null;
+  step('playtesting', '🎮 자동 플레이 테스트 (게임을 켜서 화면 캡처 + 오류 확인, 약 30초)...');
+  const logFile = path.join(require('os').tmpdir(), `myco-play-${crypto.randomBytes(4).toString('hex')}.log`);
+  const r = await appCheck.launchAndInspect({ cmd: b.exe, args: ['-logFile', logFile, '-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720'], cwd: path.dirname(b.exe), waitMs: 45000, settleMs: 6000, logFile, label: b.projectName });
+  if (r.screenshot) fs.writeFileSync(shotFile(job, b), Buffer.from(r.screenshot.base64, 'base64'));
+  b.playtest = { at: Date.now(), windowFound: r.windowFound, title: r.title, errors: r.errors.slice(0, 15), exited: r.exited, exitCode: r.exitCode, hasShot: !!r.screenshot, logTail: r.logTail.slice(-10) };
+  log(job, `[${b.projectName}] 🎮 플레이 테스트: ${r.windowFound ? '창 확인' : r.exited ? '창 뜨기 전 꺼짐' : '창 못 찾음'} · 오류 ${r.errors.length}개`);
+  return r;
+}
+
 async function buildOne(job, b) {
   const agent = company.listAgents().find((a) => a.id === b.agentId);
   const dir = projectDir(b.projectName);
@@ -254,27 +296,19 @@ async function buildOne(job, b) {
     const w = await company.work(agent.id, b.projectName, prompt, { autoApprove: true, extraSystem: UNITY_RULES });
     if (w && w.ok === false) throw new Error('코드 작성 실패: ' + String(w.entry?.content || '').replace(/^⚠️\s*/, '').slice(0, 200));
 
-    // 3) 씬 조립 → 오류면 고치기 (최대 3번)
-    for (let attempt = 0; ; attempt++) {
-      if (editorOpen(dir)) throw Object.assign(new Error('Unity에서 이 프로젝트가 열려 있어서 뒤에서 조립할 수 없어요. Unity를 닫고 [다시 조립]을 누르거나, Unity 메뉴 My AI Company → 씬 다시 만들기를 누르세요.'), { open: true });
-      step('assembling', `🧱 씬 조립 중${attempt ? ` (수정 후 ${attempt}번째 재시도)` : ''}...`);
-      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-executeMethod', 'MycoSceneBuilder.Build'], 'scene', 15);
-      const ok = /\[MYCO\] SCENE_BUILT/.test(r.text) && fs.existsSync(path.join(dir, 'Assets', 'Myco', 'Main.unity'));
-      if (ok && !r.errors.some((e) => /error CS/.test(e))) break;
-      const errs = r.errors.length ? r.errors : [`씬 조립 표시([MYCO] SCENE_BUILT)가 없어요 (종료 코드 ${r.code})`];
-      if (attempt >= MAX_FIX) throw new Error('오류를 3번 고쳐도 해결이 안 됐어요:\n' + errs.slice(0, 5).join('\n'));
+    // 3) 씬 조립(오류는 직원이 고침) → 4) .exe 빌드 → 5) 자동 플레이 테스트(창 캡처 + 실행 중 오류) → 오류면 고치고 다시
+    const step2 = (st, text) => step(st, text);
+    await assembleAndBuild(job, b, agent, dir, step2);
+    for (;;) {
+      const r = await runPlaytest(job, b, step2);
+      if (!r) break; // 테스트할 수 없음 (Windows 아님 등)
+      const bad = r.errors.length || (r.exited && !r.windowFound);
+      if (!bad) break;
+      if (b.fixes >= MAX_FIX) { log(job, `[${b.projectName}] ⚠️ 플레이 테스트 오류가 남아 있어요. 🎮 실행해서 확인하거나 ✏️ 고쳐 줘로 이어서 하세요.`); break; }
       b.fixes++;
-      step('fixing', `🛠️ 오류 ${errs.length}개 → ${agent.name}에게 수정 요청 (${b.fixes}/${MAX_FIX})`);
-      await company.work(agent.id, b.projectName, `Unity가 씬 조립(MycoSceneBuilder.Build) 중에 아래 오류를 냈어. 원인을 고쳐 줘. 규칙은 그대로.\n\n${errs.join('\n')}`, { autoApprove: true, extraSystem: UNITY_RULES });
-    }
-
-    // 4) 실행 파일 빌드 (Windows)
-    if (isWin || process.env.MYCO_FAKE_BUILD) {
-      step('building', '📦 실행 파일(.exe) 빌드 중 (2~5분)...');
-      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-buildTarget', 'Win64', '-executeMethod', 'MycoBuild.BuildWindows'], 'player', 20);
-      const exe = path.join(dir, 'Builds', 'Win', 'Game.exe');
-      if (!fs.existsSync(exe)) throw new Error('실행 파일 빌드 실패: ' + (r.errors[0] || `종료 코드 ${r.code}`) + ' (Unity Hub에서 Windows Build Support 모듈이 설치돼 있는지 확인)');
-      b.exe = exe;
+      step('fixing', `🛠️ 플레이 중 오류 ${r.errors.length || 1}개 → ${agent.name}에게 수정 요청 (${b.fixes}/${MAX_FIX})`);
+      await company.work(agent.id, b.projectName, `만든 게임(.exe)을 자동으로 실행해 봤더니 ${r.exited && !r.windowFound ? '창이 뜨기 전에 꺼졌어' : '실행 중에 오류가 났어'}. 원인을 고쳐 줘. MycoSceneBuilder도 맞게 고쳐. 규칙은 그대로.\n\n[오류]\n${r.errors.join('\n') || '(오류 줄 없음)'}\n\n[마지막 로그]\n${r.logTail.slice(-15).join('\n')}`, { autoApprove: true, extraSystem: UNITY_RULES });
+      await assembleAndBuild(job, b, agent, dir, step2);
     }
     step('done', `✅ 완성! ${b.exe ? '🎮 실행을 누르면 게임이 떠요.' : 'Unity로 열어서 ▶를 눌러 보세요.'}`);
   } catch (err) {
@@ -309,17 +343,13 @@ async function rebuild(id, projectName) {
   save();
   (async () => {
     const dir = projectDir(b.projectName);
+    const agent = company.listAgents().find((a) => a.id === b.agentId);
+    const step = (st, text) => { b.status = st; if (text) log(job, `[${b.projectName}] ${text}`); else save(); };
     try {
-      if (editorOpen(dir)) throw Object.assign(new Error('Unity에서 프로젝트를 닫고 다시 눌러 주세요.'), { open: true });
       log(job, `[${b.projectName}] 🧱 다시 조립·빌드`);
-      const r = await runUnity(job.id, dir, ['-projectPath', dir, '-executeMethod', 'MycoSceneBuilder.Build'], 'scene', 15);
-      if (!/\[MYCO\] SCENE_BUILT/.test(r.text)) throw new Error('씬 조립 실패: ' + (r.errors[0] || '') + ' → ✏️ 고쳐 줘에 오류를 붙여서 요청해 보세요.');
-      if (isWin || process.env.MYCO_FAKE_BUILD) {
-        const p = await runUnity(job.id, dir, ['-projectPath', dir, '-buildTarget', 'Win64', '-executeMethod', 'MycoBuild.BuildWindows'], 'player', 20);
-        const exe = path.join(dir, 'Builds', 'Win', 'Game.exe');
-        if (!fs.existsSync(exe)) throw new Error('실행 파일 빌드 실패: ' + (p.errors[0] || ''));
-        b.exe = exe;
-      }
+      b.fixes = 0;
+      await assembleAndBuild(job, b, agent, dir, step);
+      await runPlaytest(job, b, step);
       b.status = 'done';
       b.error = '';
       log(job, `[${b.projectName}] ✅ 완료`);
@@ -350,6 +380,34 @@ async function revise(id, projectName, request) {
   return job;
 }
 
+
+// 🎮 플레이 테스트만 다시
+async function playtest(id, projectName) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  if (!appCheck) throw new Error('이 환경에서는 플레이 테스트를 할 수 없어요');
+  const prev = b.status;
+  const r = await runPlaytest(job, b, (st) => { b.status = st; save(); });
+  b.status = prev === 'playtesting' ? 'done' : prev;
+  save();
+  if (!r) throw new Error('실행 파일이 아직 없어요');
+  return b.playtest;
+}
+function shot(id, projectName) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  try { return { mediaType: 'image/jpeg', base64: fs.readFileSync(shotFile(job, b)).toString('base64') }; } catch { return null; }
+}
+// 💬 플레이 화면을 보여 주고 묻기
+async function askScreen(id, projectName, question) {
+  const job = find(id);
+  const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
+  const image = shot(id, projectName);
+  const pt = b.playtest;
+  const context = `[🎮 "${job.name}" 자동 플레이 테스트 결과] ${pt ? `${pt.windowFound ? '창 확인' : '창 없음'}, 오류 ${pt.errors.length}개\n${pt.errors.join('\n')}` : '없음'}\n[기획서]\n${job.design.slice(0, 3000)}`;
+  return company.chat(b.agentId, question || '이 게임 화면을 기획서와 비교해서 빠진 것, 이상한 것, 고칠 점을 알려 줘.', { image, context });
+}
+
 function play(id, projectName) {
   const job = find(id);
   const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
@@ -376,4 +434,4 @@ function list() {
   return jobs.map((j) => ({ ...j, builds: j.builds.map((b) => ({ ...b, agentName: company.listAgents().find((a) => a.id === b.agentId)?.name || b.agentId })) }));
 }
 
-module.exports = { init, create, interview, answer, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };
+module.exports = { playtest, shot, askScreen, init, create, interview, answer, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };

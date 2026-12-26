@@ -551,3 +551,5 @@ button.big-go { background: #16a34a !important; color: #fff; border: 0; font-siz
 .interview { background: #10161f; border: 1px solid #1e3a5f; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
 .interview label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .interview input { background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 7px 8px; }
+.playtest { background: #0f1114; border: 1px solid #262a31; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.sev-text { color: #fca5a5; }

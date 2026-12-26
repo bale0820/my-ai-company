@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { cleanError } from './util.js';
 
 const api = window.company;
-const STATUS = { waiting: '⏳ 대기', creating: '🆕 프로젝트 생성', coding: '✍️ 코드 작성', assembling: '🧱 씬 조립', fixing: '🛠️ 오류 수정', building: '📦 실행 파일 빌드', done: '✅ 완성', failed: '❌ 실패', 'needs-close': '⏸ Unity를 닫아 주세요' };
+const STATUS = { waiting: '⏳ 대기', creating: '🆕 프로젝트 생성', coding: '✍️ 코드 작성', assembling: '🧱 씬 조립', fixing: '🛠️ 오류 수정', building: '📦 실행 파일 빌드', playtesting: '🎮 자동 플레이 테스트', done: '✅ 완성', failed: '❌ 실패', 'needs-close': '⏸ Unity를 닫아 주세요' };
 const GENRE_LABEL = { physics: '🧪 물리', tycoon: '💰 경영', ecosystem: '🐜 생태계', city: '🏭 도시·공장', free: '✨ 자유' };
 const IDEAS = {
   physics: '도미노와 공, 경사면을 마우스 버튼으로 배치하고 ▶를 누르면 연쇄 반응이 일어나는 물리 샌드박스',
@@ -102,9 +102,28 @@ function NewForm({ agents, onCreated, flash }) {
         )}
       </div>
       {!firstGpt && <p className="hint">💡 GPT-6.3 Astra로 만들어 보려면 사무실의 <b>🧑‍💼 채용</b>에서 모델을 GPT-6.3 Astra로 골라 직원을 뽑으세요 (ChatGPT 구독 로그인 시 구독으로 사용).</p>}
-      <p className="hint">흐름: ❓ AI가 빠진 정보 질문 → 📝 기획서(확인·수정) → ✍️ 코드 작성(파일 쓰기 자동 승인) → 🧱 Unity가 뒤에서 씬 조립 → 🛠️ 오류는 직원이 고침(최대 3번) → 📦 .exe 빌드 → 🎮 실행</p>
+      <p className="hint">흐름: ❓ AI가 빠진 정보 질문 → 📝 기획서(확인·수정) → ✍️ 코드 작성(파일 쓰기 자동 승인) → 🧱 Unity가 뒤에서 씬 조립 → 📦 .exe 빌드 → 🎮 자동 플레이 테스트(창 캡처 + 오류) → 🛠️ 오류는 직원이 고침(최대 3번) → 🎮 실행</p>
       <div className="row"><button disabled={busy}>{busy ? '❓ 질문 정리 중…' : '📝 기획 시작 (먼저 몇 가지 물어봐요)'}</button></div>
     </form>
+  );
+}
+
+// 🎮 자동 플레이 테스트 결과 (캡처 + 오류)
+function Playtest({ job, b, flash, busy }) {
+  const [img, setImg] = useState(null);
+  const pt = b.playtest;
+  useEffect(() => { if (pt?.hasShot) api.maker.shot(job.id, b.projectName).then(setImg); else setImg(null); }, [pt?.at]);
+  if (!pt) return null;
+  return (
+    <div className="playtest">
+      <div className="small"><b>🎮 플레이 테스트</b> <span className="muted">{new Date(pt.at).toLocaleTimeString('ko-KR')} · {pt.windowFound ? `창 "${pt.title}" 확인` : pt.exited ? '창이 뜨기 전에 꺼짐' : '창 못 찾음'} · 오류 {pt.errors.length}개</span></div>
+      {img && <img className="eye-shot" src={`data:${img.mediaType};base64,${img.base64}`} alt="게임 화면" />}
+      {pt.errors.slice(0, 4).map((e, i) => <div key={i} className="mono small sev-text">{e}</div>)}
+      <div className="row wrap">
+        <button className="ghost" disabled={busy} onClick={() => api.maker.playtest(job.id, b.projectName).then(() => flash('🎮 테스트 완료')).catch((e) => flash('⚠️ ' + cleanError(e)))}>🎮 다시 플레이 테스트</button>
+        {img && <button className="ghost" onClick={() => api.maker.askScreen(job.id, b.projectName).then(() => flash(`💬 ${b.agentName}에게 물어봤어요. 사무실에서 답을 확인하세요`)).catch((e) => flash('⚠️ ' + cleanError(e)))}>💬 화면 보여 주고 묻기</button>}
+      </div>
+    </div>
   );
 }
 
@@ -175,6 +194,7 @@ function Job({ job, flash }) {
               <div><b>{b.agentName}</b> <span className="muted small">📂 {b.projectName}</span></div>
               <div className="maker-status">{STATUS[b.status] || b.status}{b.fixes ? ` · 수정 ${b.fixes}번` : ''}</div>
               {b.error && <div className="step-fail">{b.error}</div>}
+              <Playtest job={job} b={b} flash={flash} busy={busy} />
               <div className="row wrap">
                 {b.exe && <button onClick={() => run(api.maker.play(job.id, b.projectName))}>🎮 실행</button>}
                 <button className="ghost" disabled={busy} onClick={() => run(api.maker.open(job.id, b.projectName), 'Unity를 여는 중이에요')}>Unity로 열기</button>

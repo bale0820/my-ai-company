@@ -102,7 +102,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
         name: 'preview',
         version: '1.0.0',
         tools: [
-          tool('look_at_preview', '이 프로젝트를 실행해서 실제 브라우저 화면을 본다. 스크린샷, 콘솔 오류, 실패한 요청(404 등), 로딩 시간을 돌려준다. 웹 화면을 만들거나 고친 뒤 결과를 확인할 때 쓴다.', {}, async () => {
+          tool('look_at_preview', '이 프로젝트를 실행해서 실제 화면을 본다. 웹이면 브라우저 스크린샷·콘솔 오류·실패한 요청·로딩 시간, 창 프로그램(데스크톱 앱·Python GUI)이면 새로 뜬 창 스크린샷과 실행 로그의 오류를 돌려준다. 화면이 있는 프로그램을 만들거나 고친 뒤 결과를 확인할 때 쓴다.', {}, async () => {
             onEvent({ kind: 'activity', text: '👀 실행 화면 확인 중...' });
             try {
               const r = await previewTool();
@@ -124,7 +124,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
   const projectDir = project.path;
   const systemPrompt =
     `${agent.system}\n\n` +
-    (mcpServers ? '- 웹 화면을 만들거나 고쳤으면 마지막에 mcp__preview__look_at_preview 도구로 실제 화면을 보고, 오류가 있으면 고친 뒤 다시 확인한다 (최대 3번).\n' : '') +
+    (mcpServers ? '- 화면이 있는 프로그램(웹·창 프로그램)을 만들거나 고쳤으면 마지막에 mcp__preview__look_at_preview 도구로 실제 화면을 보고, 오류가 있으면 고친 뒤 다시 확인한다 (최대 3번).\n' : '') +
     `지금 너는 "${project.name}" 프로젝트 폴더(${projectDir})에서 일하고 있다.\n` +
     `- 파일은 반드시 이 폴더 안에서만 만들고 수정한다.\n` +
     `- 파일을 쓰거나 명령을 실행하면 CEO의 결재를 받는다. 반려되면 이유를 반영해서 다른 방법을 찾는다.\n` +

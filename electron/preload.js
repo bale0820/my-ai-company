@@ -102,6 +102,9 @@ contextBridge.exposeInMainWorld('company', {
     open: (id, projectName) => call('maker:open', { id, projectName }),
     cancel: (id) => call('maker:cancel', { id }),
     remove: (id) => call('maker:remove', { id }),
+    playtest: (id, projectName) => call('maker:playtest', { id, projectName }),
+    shot: (id, projectName) => call('maker:shot', { id, projectName }),
+    askScreen: (id, projectName, question) => call('maker:askScreen', { id, projectName, question }),
   },
   game: {
     list: () => call('game:list'),
