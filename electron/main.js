@@ -41,7 +41,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -158,6 +158,16 @@ handle('maker:remove', ({ id }) => maker.remove(id));
 handle('maker:playtest', ({ id, projectName }) => maker.playtest(id, projectName));
 handle('maker:shot', ({ id, projectName }) => maker.shot(id, projectName));
 handle('maker:askScreen', ({ id, projectName, question }) => maker.askScreen(id, projectName, question));
+// 🧩 Unity 원클릭 설치 (Unity CLI)
+const unityCli = require('./game/unity-cli');
+handle('unityCli:status', () => unityCli.status());
+handle('unityCli:installCli', () => unityCli.installCli());
+handle('unityCli:login', () => unityCli.login());
+handle('unityCli:installEditor', ({ version }) => {
+  unityCli.installEditor(version || 'lts').then(() => { try { company.bus.emit('game-progress', game.check(game.list().find((t) => t.started)?.id || 'physics-lab')); } catch {} });
+  return { started: true };
+});
+handle('unityCli:cancel', () => unityCli.cancel());
 handle('game:list', () => game.list());
 handle('game:start', ({ id }) => game.start(id));
 handle('game:check', ({ id }) => game.check(id));
@@ -477,6 +487,8 @@ app.whenReady().then(async () => {
   require('./knowledge').init(app.getPath('userData'));
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
   game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
+  unityCli.init({ bus: company.bus });
+  unityCli.status().catch(() => {}); // 설치된 Unity 미리 확인
   maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company, appCheck });
   company.setPreviewInspector((name) => previewFor(name));
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });

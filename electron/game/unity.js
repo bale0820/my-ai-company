@@ -38,13 +38,20 @@ function editors() {
       if (fs.existsSync(exe)) out.push({ version: v, exe, major: parseInt(v, 10) || 0 });
     }
   }
+  // Unity CLI(`unity install`)로 설치한 에디터도 포함
+  try {
+    for (const e of require('./unity-cli').getExtraEditors()) {
+      if (!out.some((x) => x.exe === e.exe)) out.push({ version: e.version, exe: e.exe, major: parseInt(e.version, 10) || 0 });
+    }
+  } catch {}
   // 최신 버전 먼저 (6000.x = Unity 6)
   return out.sort((a, b) => b.version.localeCompare(a.version, undefined, { numeric: true }));
 }
 
 function status() {
   const eds = editors();
-  return { hub: hubPath(), editors: eds.map(({ version, major }) => ({ version, major, unity6: major >= 6000 })), ok: eds.length > 0 };
+  const cli = (() => { try { return require('./unity-cli').cached(); } catch { return null; } })();
+  return { hub: hubPath(), cli: cli?.cli || null, loggedIn: !!cli?.loggedIn, editors: eds.map(({ version, major }) => ({ version, major, unity6: major >= 6000 })), ok: eds.length > 0 };
 }
 
 function installHub() {

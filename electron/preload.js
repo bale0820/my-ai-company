@@ -106,6 +106,13 @@ contextBridge.exposeInMainWorld('company', {
     shot: (id, projectName) => call('maker:shot', { id, projectName }),
     askScreen: (id, projectName, question) => call('maker:askScreen', { id, projectName, question }),
   },
+  unity: {
+    status: () => call('unityCli:status'),
+    installCli: () => call('unityCli:installCli'),
+    login: () => call('unityCli:login'),
+    installEditor: (version) => call('unityCli:installEditor', { version }),
+    cancel: () => call('unityCli:cancel'),
+  },
   game: {
     list: () => call('game:list'),
     start: (id) => call('game:start', { id }),

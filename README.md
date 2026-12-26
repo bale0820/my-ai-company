@@ -133,6 +133,12 @@ GitHub 토큰(선택)을 설정에 넣으면 검색 한도가 늘어난다.
 - 프로그램이 켜진 뒤 15초, 이후 6시간마다 새 버전 확인 → 상단 **🔄 받기** → **✨ 재시작해서 설치**
 - 비공개 저장소라서 ⚙️ 설정의 **GitHub 토큰**(Fine-grained, 이 저장소만, Contents: Read-only)이 필요. 저장소를 Public으로 바꾸면 토큰 불필요
 
+## 🧩 Unity 원클릭 설치 (v0.22.0)
+
+- 🎮 게임 탭의 **🧩 Unity 준비** 카드: ① Unity CLI 설치(`winget install Unity.CLI`) → ② `unity auth login`(브라우저, 한 번) → ③ `unity install lts --format ndjson`로 프로그램 안에서 진행률을 보며 Unity 6 LTS 설치
+- CLI로 설치한 에디터(`unity editors -i --json`)와 Unity Hub로 설치한 에디터를 모두 자동 인식 → 따라 하기·🪄 게임 만들기에 바로 사용
+- Unity 에디터는 Unity 약관·계정 인증 때문에 앱에 포함해 배포하지 않음
+
 ## 🖥️ 앱 화면 점검 · 🎮 자동 플레이 테스트 (v0.21.0)
 
 - 👀 화면 점검이 **창 프로그램**도 지원: 실행 전·후 창 목록을 비교해서 새로 뜬 창만 캡처(desktopCapturer) + 실행 로그에서 예외·Traceback 수집, 창이 뜨기 전에 꺼지면 종료 코드와 로그 보고

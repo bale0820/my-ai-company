@@ -48,17 +48,17 @@ const PHYSICS_LAB = {
   steps: [
     {
       id: 'hub',
-      title: 'Unity Hub 설치',
-      goal: 'Unity 에디터를 설치·관리하는 프로그램(Unity Hub)을 깔아요.',
-      how: ['아래 [Unity Hub 설치] 버튼을 누르면 설치 창이 열려요 (winget).', '설치가 끝나면 Unity Hub를 열고 Unity 계정으로 로그인해요 (무료 가입).', '라이선스는 Personal(무료)을 고르세요.'],
+      title: 'Unity 설치 도구 + 로그인',
+      goal: 'Unity를 설치·관리하는 도구를 깔고 Unity 계정으로 로그인해요 (무료 가입).',
+      how: ['🎮 게임 탭 위쪽 [🧩 Unity 준비] 카드에서 ① Unity CLI 설치 → ② 로그인 (브라우저가 열려요).', '또는 아래 [Unity Hub 설치] 버튼으로 Unity Hub를 깔고 Hub에서 로그인해도 돼요.', '라이선스는 Personal(무료)이에요.'],
       action: 'installHub',
-      check: (ctx) => (ctx.status.hub ? { ok: true, msg: 'Unity Hub를 찾았어요.' } : { ok: false, msg: 'Unity Hub가 아직 없어요.' }),
+      check: (ctx) => (ctx.status.hub || ctx.status.cli ? { ok: true, msg: ctx.status.cli ? 'Unity CLI를 찾았어요.' : 'Unity Hub를 찾았어요.' } : { ok: false, msg: 'Unity CLI나 Unity Hub가 아직 없어요.' }),
     },
     {
       id: 'editor',
       title: 'Unity 6 에디터 설치',
       goal: '실제로 게임을 만드는 프로그램(에디터)을 설치해요. 5~10GB, 20분쯤 걸려요.',
-      how: ['Unity Hub 왼쪽 메뉴 → Installs → 오른쪽 위 [Install Editor].', 'Unity 6 (LTS) 버전 옆 [Install].', '모듈 고르는 화면은 기본값 그대로 [Continue] → 설치 끝날 때까지 기다리기.'],
+      how: ['🧩 Unity 준비 카드의 ③ [Unity 6 LTS 설치]를 누르면 프로그램 안에서 진행률을 보며 설치돼요.', '(Hub를 쓰면) Hub 왼쪽 Installs → [Install Editor] → Unity 6 (LTS) [Install] → 기본값으로 [Continue].'],
       action: 'openHub',
       check: (ctx) => (ctx.status.editors.length ? { ok: true, msg: `에디터 ${ctx.status.editors[0].version}을 찾았어요.` } : { ok: false, msg: '설치된 에디터가 아직 없어요. Hub에서 설치가 끝났는지 보세요.' }),
     },

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StepCard } from './Guide.jsx';
 import GameMaker from './GameMaker.jsx';
+import UnitySetup from './UnitySetup.jsx';
 
 const api = window.company;
 
@@ -35,10 +36,11 @@ export default function GameStudio({ flash, agents }) {
       <button className={mode === 'learn' ? 'on' : ''} onClick={() => setMode('learn')}>📚 따라 하기<small>내가 직접 조작하며 배움</small></button>
     </div>
   );
-  if (mode === 'make') return <div className="game-studio">{modeBar}<GameMaker agents={agents} flash={flash} /></div>;
+  if (mode === 'make') return <div className="game-studio">{modeBar}<UnitySetup flash={flash} compact /><GameMaker agents={agents} flash={flash} /></div>;
   return (
     <div className="game-studio">
       {modeBar}
+      <UnitySetup flash={flash} compact />
       <div className="run-head">
         <b>🎮 게임 스튜디오</b>
         <span className="badge">Unity</span>
