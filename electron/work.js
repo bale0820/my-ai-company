@@ -61,7 +61,8 @@ function activityLine(toolName, input, projectDir) {
  * @param requestApproval 결재 요청 함수 → Promise<{ approved, reason }>
  */
 // readOnly: 리뷰처럼 읽기만 하는 작업 (쓰기·명령 도구 없음, 결재 불필요)
-async function runInProject({ agent, project, message, sessionId, onEvent, requestApproval, abortController, readOnly = false, extraSystem = '' }) {
+// previewTool: () => Promise<{ text, image }> — 👀 실행 화면을 보는 도구 (Claude 직원이 작업 중에 직접 부른다)
+async function runInProject({ agent, project, message, sessionId, onEvent, requestApproval, abortController, readOnly = false, extraSystem = '', previewTool = null }) {
   const provider = resolveProvider(agent.provider);
 
   // 연결이 없으면 mock: 파일 작업 없이 흉내만
@@ -92,13 +93,38 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
     return { text: r.text, usage: r.usage, provider, model: agent.model, sessionId: r.threadId ? `codex:${r.threadId}` : undefined, costUsd: 0, changedFiles: r.changedFiles };
   }
 
-  const { query } = await import('@anthropic-ai/claude-agent-sdk');
+  const { query, createSdkMcpServer, tool } = await import('@anthropic-ai/claude-agent-sdk');
+  // 👀 look_at_preview: 프로젝트를 실행해서 브라우저 화면(스크린샷)·콘솔 오류·실패한 요청을 본다
+  let mcpServers;
+  if (previewTool && createSdkMcpServer && tool) {
+    mcpServers = {
+      preview: createSdkMcpServer({
+        name: 'preview',
+        version: '1.0.0',
+        tools: [
+          tool('look_at_preview', '이 프로젝트를 실행해서 실제 브라우저 화면을 본다. 스크린샷, 콘솔 오류, 실패한 요청(404 등), 로딩 시간을 돌려준다. 웹 화면을 만들거나 고친 뒤 결과를 확인할 때 쓴다.', {}, async () => {
+            onEvent({ kind: 'activity', text: '👀 실행 화면 확인 중...' });
+            try {
+              const r = await previewTool();
+              const content = [{ type: 'text', text: r.text }];
+              if (r.image) content.push({ type: 'image', data: r.image.base64, mimeType: r.image.mediaType });
+              onEvent({ kind: 'activity', text: '👀 ' + r.text.split('\n')[1] });
+              return { content };
+            } catch (err) {
+              return { content: [{ type: 'text', text: '화면 확인 실패: ' + err.message }], isError: true };
+            }
+          }),
+        ],
+      }),
+    };
+  }
   const env = { ...process.env, CLAUDE_AGENT_SDK_CLIENT_APP: 'my-ai-company' };
   if (provider === 'claude-account') delete env.ANTHROPIC_API_KEY; // 계정 모드는 키 없이
 
   const projectDir = project.path;
   const systemPrompt =
     `${agent.system}\n\n` +
+    (mcpServers ? '- 웹 화면을 만들거나 고쳤으면 마지막에 mcp__preview__look_at_preview 도구로 실제 화면을 보고, 오류가 있으면 고친 뒤 다시 확인한다 (최대 3번).\n' : '') +
     `지금 너는 "${project.name}" 프로젝트 폴더(${projectDir})에서 일하고 있다.\n` +
     `- 파일은 반드시 이 폴더 안에서만 만들고 수정한다.\n` +
     `- 파일을 쓰거나 명령을 실행하면 CEO의 결재를 받는다. 반려되면 이유를 반영해서 다른 방법을 찾는다.\n` +
@@ -126,6 +152,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
       env,
       abortController,
       pathToClaudeCodeExecutable: process.env.MYCO_CLAUDE_EXE || undefined,
+      ...(mcpServers ? { mcpServers } : {}),
 
       // 읽기 도구 검문소: 읽기는 결재 없이 자동 허용되므로 hook으로 먼저 걸러낸다
       // (프로젝트 밖 경로, node_modules 같은 거대한 폴더 → 차단)
@@ -163,6 +190,7 @@ async function runInProject({ agent, project, message, sessionId, onEvent, reque
           return { behavior: 'deny', message: `${IGNORED_DIRS.join(', ')} 폴더는 읽지 않습니다. 소스 파일만 보세요.` };
         }
         if (READ_ONLY.includes(toolName)) return { behavior: 'allow', updatedInput: input };
+        if (toolName.startsWith('mcp__preview__')) return { behavior: 'allow', updatedInput: input }; // 👀 보기만 하는 도구
 
         const { title, detail } = describe(toolName, input, projectDir);
         const decision = await requestApproval({ toolName, title, detail });

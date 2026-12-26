@@ -420,11 +420,13 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔄 업데이트: 새 버전이 나오면 상단에 "받기" 버튼 → 받은 뒤 "재시작해서 설치". 비공개 저장소라 ⚙️ 설정에 GitHub 토큰(Contents 읽기 전용) 필요
 - 🏠 사내 AI: ⚙️ 설정 → 🏠 사내 AI → 🧩 내장 엔진(기본, 따로 설치 없음)에서 추천 모델 받기(엔진도 자동으로 같이 받음) → 사내 AI실 나로컬 또는 모델이 🏠인 직원과 대화 (토큰 비용 0원, 파일 작업은 못 함). 노트북은 PC에서 📡 공유를 켜고, 노트북에서 💻 다른 PC에 주소와 공유 키 입력. 🦙 Ollama도 선택 가능
 - 🔀 자동 분배: ⚙️ 설정 → 🏠 사내 AI에서 켜면, 쉬운 질문(용어 뜻·요약·설명·인사)은 사내 AI가 그 직원 역할로 대신 답함(0원). 답이 부족하면 답변 아래 ☁️ 원래 모델로 다시 묻기
-- 🪄 프롬프트로 게임 만들기: 🎮 게임 탭 → 🪄 → 장르·아이디어·자료(텍스트/그림) → 📝 기획서 확인·수정 → 🛠️ 만들기(직원이 Unity 코드 작성, 파일 쓰기 자동 승인 → 프로그램이 Unity를 뒤에서 돌려 씬 조립 → 오류는 직원이 최대 3번 고침 → .exe 빌드) → 🎮 실행 / ✏️ 고쳐 줘. 두 직원(예: Claude vs GPT Astra) 비교 가능. Unity가 그 프로젝트를 열고 있으면 닫아야 조립 가능
+- 🪄 프롬프트로 게임 만들기: 🎮 게임 탭 → 🪄 → 장르·아이디어·자료(텍스트/그림) → ❓ AI가 빠진 정보 3~5개 질문(추천 답 제공) → 📝 기획서 확인·수정 → 🛠️ 만들기(직원이 Unity 코드 작성, 파일 쓰기 자동 승인 → 프로그램이 Unity를 뒤에서 돌려 씬 조립 → 오류는 직원이 최대 3번 고침 → .exe 빌드) → 🎮 실행 / ✏️ 고쳐 줘. 두 직원(예: Claude vs GPT Astra) 비교 가능. Unity가 그 프로젝트를 열고 있으면 닫아야 조립 가능
 - 🎮 게임(따라 하기): 🎮 게임 탭 → Unity 따라 하기 튜토리얼(🧪 물리 시뮬레이션 실험실) ▶ 시작 → 항상 위에 뜨는 📌 가이드 창에서 단계별 조작 안내, Unity에서 Ctrl+S 하면 프로젝트 파일을 읽어 자동 확인, ❓ 질문(📸 화면 첨부 가능)은 🎮 게임개발팀 도유니가 답함
 - ⏰ 예약: ⏰ 예약 탭에서 직원·프로젝트·할 일·언제(매일/평일/매주/N분(15분 이상)/한 번)·멈춤 조건(횟수/날짜/[완료]) 필수·완료 기준(사내 AI가 무료로 검사) 설정 → 정해진 때 자동 실행·보고, 연속 3번 실패하면 멈춤. 프로그램이 켜져 있어야 동작
 - 🎙️ 음성: ⚙️ 설정 → 🎙️ 음성 비서에서 받아쓰기 모델(small 추천) 받기 → 대화창 🎙️ 버튼 또는 Ctrl+Shift+Space(어디서든 한비서에게). 받아쓰기는 내 PC에서(무료), 🔊 답변 읽기는 Windows 음성
 - 🗺️ 코드 지도: 직원이 프로젝트에서 일할 때 파일 목록과 주요 함수·클래스·연결된 파일을 정리한 지도를 먼저 전달 → 파일을 찾아 헤매는 토큰 절약. 🗺️ 지도 탭에서 내용·크기 확인, ⚙️ 설정에서 끄기 가능
+- 👀 화면 점검: ▶ 미리보기 탭 → 👀 화면 점검(스크린샷·콘솔 오류·실패한 요청·로딩 시간) → 🛠️ 고쳐달라고 하기 / 💬 화면 보여 주고 묻기. Claude 직원은 웹 프로젝트 작업 중에 look_at_preview 도구로 직접 화면을 보고 고침
+- 🛡️ 출시 전 보안 점검: ▶ 미리보기 탭 → 🛡️(무료 규칙 점검: 코드 속 키·비밀번호, eval, 명령어/SQL 주입, XSS, CORS 전체 허용, .env 미제외, npm 패키지 취약점) → 🤖 AI 정밀 점검(토큰) → 🛠️ 고쳐달라고 하기
 - 🕰️ 기록: 직원이 프로젝트에서 일하기 전후로 자동 저장 지점. 🕰️ 기록 탭에서 바뀐 파일 보기, ⏪ 이 시점으로 되돌리기, 💾 지금 저장. PC에 Git 없어도 됨, 원래 .git은 안 건드림
 - 📚 지식 창고: 상단 📚 버튼. 대화에서 "기억해: 내용"이라고 쓰거나 답변 옆 📌을 누르면 저장 → 다음 질문부터 관련 메모를 찾아 함께 참고 (실시간 학습처럼 동작)
 - 🧹: 대화 기록 지우기`;
@@ -438,6 +440,13 @@ function withSnapshot(messages) {
 }
 
 // ── 일반 대화 ────────────────────────────────────────────────────
+// 👀 미리보기 눈: main.js가 넣어 준다 (Electron 창이 필요해서 company는 직접 만들지 않음)
+let previewInspector = null;
+function setPreviewInspector(fn) {
+  previewInspector = fn;
+}
+const isWebProject = (dir) => ['index.html', 'package.json', 'public/index.html', 'src/index.html', 'app.py', 'manage.py'].some((f) => fs.existsSync(path.join(dir, f)));
+
 // image: 화면 사진(따라 하기 가이드의 📸), context: 기록에는 안 남기고 이번 질문에만 붙이는 배경 정보
 async function chat(agentId, message, { forceOriginal = false, reask = false, image = null, context = '' } = {}) {
   const agent = findAgent(agentId);
@@ -551,6 +560,7 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
       project,
       message,
       extraSystem: [extra, mapBlock].filter(Boolean).join('\n\n'),
+      previewTool: previewInspector && isWebProject(project.path) ? () => previewInspector(projectName) : null,
       sessionId: sessions[key],
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
@@ -647,6 +657,29 @@ async function reviewFolder({ name, path: dir }) {
   const rec = usage.record({ agentId: reviewer.id, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
   const m = String(r.text || '').match(/판정:\s*(안전|주의|위험)/);
   return { verdict: m ? m[1] : '주의', text: r.text || '(검토 결과 없음)', reviewer: reviewer.name, at: Date.now(), meta: metaLine(r.provider, r.model, r.usage, rec) };
+}
+
+// 🛡️ 내 프로젝트 정밀 보안 점검 (읽기 전용, 토큰 사용): 규칙 점검 결과를 확인하고 놓친 것을 찾는다
+async function reviewProjectSecurity(projectName, ruleReport = '') {
+  const project = findProject(projectName);
+  if (!project) throw new Error('없는 프로젝트예요');
+  const reviewer = findAgent(getSettings().reviewerId) || findAgent('qa') || agents[0];
+  checkBudget(reviewer);
+  const r = await runInProject({
+    agent: reviewer,
+    project,
+    readOnly: true,
+    message:
+      `이 프로젝트를 출시 전에 보안 점검해 줘. 프로그램이 규칙으로 먼저 훑은 결과는 아래와 같아. 진짜 문제인지 확인하고, 규칙이 못 잡는 것도 찾아 줘.\n` +
+      `볼 것: 로그인·권한 확인 빠진 API, 사용자 입력 검증, 파일 업로드 경로, 비밀값 노출, 에러 메시지로 내부 정보 노출, 요청 횟수 제한, 의존성.\n\n${ruleReport || '(규칙 점검 결과 없음)'}\n\n` +
+      `형식: 각 줄 "- [위험|주의|참고] 파일:줄 — 문제 — 고치는 법". 규칙 결과 중 오탐이면 "- [오탐] 파일:줄 — 이유". 마지막 줄: "판정: 안전" 또는 "판정: 주의" 또는 "판정: 위험"`,
+    extraSystem: '지금은 보안 점검자 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 필요한 파일만 골라 읽는다.',
+    onEvent: () => {},
+    requestApproval: async () => ({ approved: false, reason: '보안 점검은 읽기 전용' }),
+  });
+  const rec = usage.record({ agentId: reviewer.id, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
+  const m = String(r.text || '').match(/판정:\s*(안전|주의|위험)/);
+  return { verdict: m ? m[1] : '주의', text: r.text || '(결과 없음)', reviewer: reviewer.name, meta: metaLine(r.provider, r.model, r.usage, rec), at: Date.now() };
 }
 
 // 🧭 받은 프로그램의 설치·실행 방법을 직원이 읽고 쉬운 말로 안내 (읽기 전용)
@@ -834,7 +867,7 @@ module.exports = {
   bus, init, flushAll,
   listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
   listProjects, createProject, findProject,
-  getHistory, clearHistory, chat, reask, work, versions, codemap, review, stop, busyKeys,
+  getHistory, clearHistory, chat, reask, work, versions, codemap, setPreviewInspector, reviewProjectSecurity, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,

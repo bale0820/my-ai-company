@@ -424,6 +424,8 @@ export default function App() {
               currentAgent={current}
               autoStart={autoRun}
               onAutoStarted={() => setAutoRun(false)}
+              flash={flash}
+              onShowAgent={(agentId) => { const a = agents.find((x) => x.id === agentId); if (a) open(a, null); }}
               onAskFix={async (agentId, message) => {
                 const a = agents.find((x) => x.id === agentId);
                 if (!a || !project) return;

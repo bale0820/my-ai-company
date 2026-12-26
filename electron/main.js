@@ -55,6 +55,43 @@ handle('agents:list', () => company.listAgents());
 handle('departments:list', () => company.listDepartments());
 handle('departments:addTerm', ({ departmentId, term, meaning }) => company.addTerm(departmentId, term, meaning));
 handle('departments:removeTerm', ({ departmentId, term }) => company.removeTerm(departmentId, term));
+// 👀 미리보기 눈: 프로젝트를 (안 켜져 있으면 켜서) 보이지 않는 창으로 열고 점검
+const previewCheck = require('./preview-check');
+const secscan = require('./secscan');
+async function previewFor(projectName) {
+  const id = 'p:' + projectName;
+  let info = market.appInfo(id);
+  if (!info.running) {
+    const opt = info.runOptions?.[0];
+    if (!opt) throw new Error('실행할 방법을 못 찾았어요 (index.html이나 start 스크립트가 필요해요)');
+    await market.start(id, opt.id);
+  }
+  for (let i = 0; i < 80; i++) {
+    info = market.appInfo(id);
+    if (info.running?.url || !info.running) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  if (!info.running?.url) throw new Error('실행했지만 웹 주소가 안 나와요 (웹 화면이 없는 프로그램이면 화면 점검을 할 수 없어요)' + (info.errors?.length ? ' / ' + info.errors.slice(-1)[0] : ''));
+  const r = await previewCheck.inspect(info.running.url);
+  return { report: r, text: previewCheck.reportText(r), image: r.screenshot };
+}
+handle('preview:check', async ({ projectName }) => {
+  const p = await previewFor(projectName);
+  return { ...p.report, text: p.text };
+});
+// 화면을 보여 주고 직원에게 묻기 (Claude·GPT는 스크린샷을 봄)
+handle('preview:ask', async ({ projectName, agentId, question }) => {
+  const p = await previewFor(projectName);
+  return company.chat(agentId, question || '이 화면에서 이상한 점이나 고칠 점을 알려 줘.', { image: p.image, context: `[👀 ${projectName} 실행 화면 점검 결과]\n${p.text}` });
+});
+// 🛡️ 보안 점검
+handle('sec:scan', async ({ projectName }) => {
+  const p = company.findProject(projectName);
+  const r = await secscan.scan(p.path, { npm: require('./runtimes').npmRunner() });
+  return { ...r, text: secscan.reportText(r) };
+});
+handle('sec:review', ({ projectName, ruleReport }) => company.reviewProjectSecurity(projectName, ruleReport));
+
 // 🎮 게임 스튜디오 (Unity 따라 하기)
 const game = require('./game');
 let guideWin = null;
@@ -96,6 +133,8 @@ handle('maker:list', () => maker.list());
 handle('maker:genres', () => maker.GENRES);
 handle('maker:create', (spec) => maker.create(spec));
 handle('maker:plan', ({ id, image }) => maker.plan(id, image || null));
+handle('maker:interview', ({ id, image }) => maker.interview(id, image || null));
+handle('maker:answer', ({ id, answers, image }) => maker.answer(id, answers, image || null));
 handle('maker:updateDesign', ({ id, design }) => maker.updateDesign(id, design));
 handle('maker:build', ({ id }) => maker.build(id));
 handle('maker:rebuild', ({ id, projectName }) => maker.rebuild(id, projectName));
@@ -424,6 +463,7 @@ app.whenReady().then(async () => {
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
   game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
   maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
+  company.setPreviewInspector((name) => previewFor(name));
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로

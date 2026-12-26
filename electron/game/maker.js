@@ -66,7 +66,7 @@ function init({ companyDir, projectsDir, companyApi }) {
   PROJECTS = projectsDir;
   company = companyApi;
   try { jobs = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { jobs = []; }
-  for (const j of jobs) if (['planning', 'building'].includes(j.status)) { j.status = j.design ? 'planned' : 'draft'; log(j, '⚠️ 프로그램이 꺼져서 중단됐어요. 다시 시작해 주세요.'); }
+  for (const j of jobs) if (['planning', 'building', 'interviewing'].includes(j.status)) { j.status = j.design ? 'planned' : 'draft'; log(j, '⚠️ 프로그램이 꺼져서 중단됐어요. 다시 시작해 주세요.'); }
   save();
 }
 function save() {
@@ -120,6 +120,44 @@ function create(spec) {
 function agentTag(id) {
   const a = company.listAgents().find((x) => x.id === id);
   return a?.provider === 'openai' ? 'GPT' : a?.provider === 'claude' ? 'Claude' : a?.name || id;
+}
+
+// 📋 인터뷰: 기획서를 쓰기 전에 AI가 먼저 빠진 정보를 질문한다 (목표 → 조사 → 인터뷰 → 예시 순서로 계획하기)
+async function interview(id, image) {
+  const job = find(id);
+  job.status = 'interviewing';
+  log(job, '❓ 기획 전에 물어볼 것 정리 중...');
+  const agent = company.listAgents().find((a) => a.id === job.planner);
+  const context =
+    `[🪄 게임 기획 전 인터뷰] 이름: ${job.name} / 장르: ${GENRES[job.genre]} / ${job.dim.toUpperCase()}\n` +
+    (job.materials ? `[참고 자료]\n${job.materials.slice(0, 6000)}\n` : '') +
+    '기획서를 쓰기 전에 CEO에게 꼭 물어봐야 할 것만 3~5개 고른다 (목표·승리/종료 조건, 핵심 수치, 화면 느낌, 조작, 난이도 중 빠진 것). ' +
+    '이미 아이디어·자료에 답이 있는 건 묻지 않는다. 각 질문에 CEO가 그냥 받아들여도 되는 추천 답을 붙인다.\n' +
+    '출력은 JSON 배열만: [{"q":"질문","suggest":"추천 답"}]';
+  try {
+    const e = await company.chat(agent.id, `🪄 "${job.name}" 기획 전에 물어볼 것을 정리해 줘.\n${job.idea}`, { context, image, forceOriginal: true });
+    const m = String(e.content).match(/\[[\s\S]*\]/);
+    let qs = [];
+    try { qs = JSON.parse(m ? m[0] : '[]'); } catch {}
+    job.questions = (Array.isArray(qs) ? qs : []).filter((x) => x && x.q).slice(0, 5).map((x) => ({ q: String(x.q).slice(0, 200), suggest: String(x.suggest || '').slice(0, 300) }));
+    job.status = job.questions.length ? 'interview' : 'draft';
+    log(job, job.questions.length ? `❓ 질문 ${job.questions.length}개 — 답하거나 추천 답 그대로 [답하고 기획서 쓰기]` : '물어볼 게 없어서 바로 기획서를 써요.');
+    if (!job.questions.length) return plan(id, image);
+  } catch (err) {
+    job.status = 'draft';
+    log(job, '⚠️ 질문 정리 실패: ' + err.message + ' → 바로 기획서를 써요');
+    return plan(id, image);
+  }
+  return job;
+}
+
+async function answer(id, answers, image) {
+  const job = find(id);
+  const qa = (job.questions || []).map((q, i) => `Q. ${q.q}\nA. ${String(answers?.[i] ?? '').trim() || q.suggest}`).join('\n');
+  if (qa) job.materials = (job.materials ? job.materials + '\n\n' : '') + `[CEO 인터뷰 답]\n${qa}`;
+  job.questions = [];
+  save();
+  return plan(id, image);
 }
 
 async function plan(id, image) {
@@ -338,4 +376,4 @@ function list() {
   return jobs.map((j) => ({ ...j, builds: j.builds.map((b) => ({ ...b, agentName: company.listAgents().find((a) => a.id === b.agentId)?.name || b.agentId })) }));
 }
 
-module.exports = { init, create, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };
+module.exports = { init, create, interview, answer, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };

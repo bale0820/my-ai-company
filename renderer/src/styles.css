@@ -530,3 +530,24 @@ button.big-go { background: #16a34a !important; color: #fff; border: 0; font-siz
 .maker-log { font-size: 12px; color: #9aa0aa; }
 .loop-form .row > button { border-radius: 6px; padding: 6px 14px; cursor: pointer; font-size: 13px; }
 .loop-form .row > button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }
+/* 👀 화면 점검 · 🛡️ 보안 점검 */
+.checks { display: flex; flex-direction: column; gap: 8px; }
+.checks button { border-radius: 6px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+.checks button.ghost { background: transparent; border: 1px solid #333842; color: #cbd5e1; }
+.check-box { background: #13171d; border: 1px solid #2a2e36; border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.check-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.eye-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 10px; }
+.eye-shot { width: 100%; border: 1px solid #333842; border-radius: 6px; }
+.eye-list { display: flex; flex-direction: column; gap: 4px; }
+.eye-list .ok { color: #4ade80; } .eye-list .no { color: #f87171; }
+.mono { font-family: ui-monospace, Consolas, monospace; color: #cbd5e1; word-break: break-all; }
+.verdict { padding: 1px 10px; border-radius: 999px; font-weight: bold; font-size: 12px; }
+.v-안전 { background: #14532d; color: #bbf7d0; } .v-주의 { background: #713f12; color: #fde68a; } .v-위험 { background: #7f1d1d; color: #fecaca; }
+.sec-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow: auto; }
+.sec-item { border-left: 3px solid #64748b; background: #15181d; border-radius: 4px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.sec-item .sev { font-size: 11px; padding: 0 6px; border-radius: 4px; background: #334155; }
+.sec-item.sev-high { border-color: #ef4444; } .sec-item.sev-high .sev { background: #7f1d1d; color: #fecaca; }
+.sec-item.sev-med { border-color: #f59e0b; } .sec-item.sev-med .sev { background: #713f12; color: #fde68a; }
+.interview { background: #10161f; border: 1px solid #1e3a5f; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+.interview label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.interview input { background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 7px 8px; }

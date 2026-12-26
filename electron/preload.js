@@ -79,11 +79,21 @@ contextBridge.exposeInMainWorld('company', {
     logs: () => call('local:logs'),
     vcredist: () => call('local:vcredist'),
   },
+  preview: {
+    check: (projectName) => call('preview:check', { projectName }),
+    ask: (projectName, agentId, question) => call('preview:ask', { projectName, agentId, question }),
+  },
+  sec: {
+    scan: (projectName) => call('sec:scan', { projectName }),
+    review: (projectName, ruleReport) => call('sec:review', { projectName, ruleReport }),
+  },
   maker: {
     list: () => call('maker:list'),
     genres: () => call('maker:genres'),
     create: (spec) => call('maker:create', spec),
     plan: (id, image) => call('maker:plan', { id, image }),
+    interview: (id, image) => call('maker:interview', { id, image }),
+    answer: (id, answers, image) => call('maker:answer', { id, answers, image }),
     updateDesign: (id, design) => call('maker:updateDesign', { id, design }),
     build: (id) => call('maker:build', { id }),
     rebuild: (id, projectName) => call('maker:rebuild', { id, projectName }),

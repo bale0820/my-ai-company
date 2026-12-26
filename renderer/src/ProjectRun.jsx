@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cleanError } from './util.js';
+import ProjectChecks from './ProjectChecks.jsx';
 
 const api = window.company;
 const KIND = { static: '🌐 웹', both: '🌐 웹', node: '🟩 Node', python: '🐍 Python', native: '🛠️ 빌드형', other: '📦 기타' };
 
 // ▶ 프로젝트 실행·미리보기: 직원이 만든 결과물을 바로 실행해 보고, 오류는 직원에게 다시 맡긴다
-export default function ProjectRun({ project, agents, currentAgent, autoStart, onAutoStarted, onAskFix }) {
+export default function ProjectRun({ project, agents, currentAgent, autoStart, onAutoStarted, onAskFix, onShowAgent, flash }) {
   const id = project ? `p:${project.name}` : null;
   const [info, setInfo] = useState(null);
   const [tools, setTools] = useState([]);
@@ -193,6 +194,8 @@ export default function ProjectRun({ project, agents, currentAgent, autoStart, o
           <div className="op-body">{info.guide.text}</div>
         </details>
       )}
+
+      <ProjectChecks project={project} fixer={fixer} onAskFix={onAskFix} onShowAgent={onShowAgent || (() => {})} flash={flash || (() => {})} />
 
       <pre className="app-log run-log">{logs.length ? logs.join('\n') : '여기에 실행 로그가 나와요.'}<span ref={logEnd} /></pre>
       <p className="hint">🔁 실행 중에 직원이 파일을 고치면 미리보기 창이 자동으로 새로고침돼요.</p>

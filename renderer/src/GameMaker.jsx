@@ -12,6 +12,8 @@ const IDEAS = {
   free: '',
 };
 
+const images = new Map(); // 작업별 참고 그림 (기획서 쓸 때 다시 보여 주기)
+
 function readImage(file) {
   return new Promise((resolve, reject) => {
     if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) return reject(new Error('PNG/JPG/WEBP 그림만 넣을 수 있어요'));
@@ -53,8 +55,9 @@ function NewForm({ agents, onCreated, flash }) {
     try {
       const job = await api.maker.create({ name: f.name, idea: f.idea, genre: f.genre, dim: f.dim, materials: f.materials, builders: [f.b1, f.b2], compare: f.compare });
       onCreated(job.id);
-      flash('📝 기획서를 쓰는 중이에요');
-      await api.maker.plan(job.id, image);
+      if (image) images.set(job.id, image);
+      flash('❓ 기획 전에 물어볼 것을 정리하고 있어요');
+      await api.maker.interview(job.id, image);
     } catch (err) {
       flash('⚠️ ' + cleanError(err));
     } finally {
@@ -99,8 +102,8 @@ function NewForm({ agents, onCreated, flash }) {
         )}
       </div>
       {!firstGpt && <p className="hint">💡 GPT-6.3 Astra로 만들어 보려면 사무실의 <b>🧑‍💼 채용</b>에서 모델을 GPT-6.3 Astra로 골라 직원을 뽑으세요 (ChatGPT 구독 로그인 시 구독으로 사용).</p>}
-      <p className="hint">흐름: 📝 기획서(확인·수정) → ✍️ 코드 작성(파일 쓰기 자동 승인) → 🧱 Unity가 뒤에서 씬 조립 → 🛠️ 오류는 직원이 고침(최대 3번) → 📦 .exe 빌드 → 🎮 실행</p>
-      <div className="row"><button disabled={busy}>{busy ? '📝 기획서 쓰는 중…' : '📝 기획서 만들기'}</button></div>
+      <p className="hint">흐름: ❓ AI가 빠진 정보 질문 → 📝 기획서(확인·수정) → ✍️ 코드 작성(파일 쓰기 자동 승인) → 🧱 Unity가 뒤에서 씬 조립 → 🛠️ 오류는 직원이 고침(최대 3번) → 📦 .exe 빌드 → 🎮 실행</p>
+      <div className="row"><button disabled={busy}>{busy ? '❓ 질문 정리 중…' : '📝 기획 시작 (먼저 몇 가지 물어봐요)'}</button></div>
     </form>
   );
 }
@@ -109,8 +112,9 @@ function Job({ job, flash }) {
   const [design, setDesign] = useState(job.design);
   const [edit, setEdit] = useState(false);
   const [req, setReq] = useState({});
+  const [answers, setAnswers] = useState([]);
   useEffect(() => { if (!edit) setDesign(job.design); }, [job.design]);
-  const busy = job.status === 'building' || job.status === 'planning';
+  const busy = ['building', 'planning', 'interviewing'].includes(job.status);
   const run = (p, ok) => p.then(() => ok && flash(ok)).catch((e) => flash('⚠️ ' + cleanError(e)));
 
   return (
@@ -118,9 +122,26 @@ function Job({ job, flash }) {
       <div className="run-head">
         <b>🪄 {job.name}</b>
         <span className="badge">{GENRE_LABEL[job.genre]} · {job.dim.toUpperCase()}</span>
-        <span className={'badge' + (job.status === 'done' ? ' run' : '')}>{{ draft: '초안', planning: '📝 기획 중', planned: '📝 기획 완료', building: '🛠️ 만드는 중', done: '✅ 완성', partial: '⚠️ 일부 완성' }[job.status]}</span>
+        <span className={'badge' + (job.status === 'done' ? ' run' : '')}>{{ draft: '초안', interviewing: '❓ 질문 정리 중', interview: '❓ 답을 기다려요', planning: '📝 기획 중', planned: '📝 기획 완료', building: '🛠️ 만드는 중', done: '✅ 완성', partial: '⚠️ 일부 완성' }[job.status]}</span>
         <button className="ghost small push" onClick={() => confirm('이 제작 기록을 지울까요? (Unity 프로젝트 폴더는 남아요)') && api.maker.remove(job.id)}>삭제</button>
       </div>
+
+      {job.status === 'interview' && job.questions?.length > 0 && (
+        <div className="interview">
+          <b>❓ 기획서를 쓰기 전에 몇 가지만 물어볼게요</b>
+          <p className="hint">비워 두면 추천 답(흐린 글씨)을 그대로 써요.</p>
+          {job.questions.map((q, i) => (
+            <label key={i}>
+              {i + 1}. {q.q}
+              <input value={answers[i] || ''} onChange={(e) => setAnswers((a) => { const n = [...a]; n[i] = e.target.value; return n; })} placeholder={q.suggest} />
+            </label>
+          ))}
+          <div className="row">
+            <button className="big-go" onClick={() => run(api.maker.answer(job.id, answers, images.get(job.id) || null), '📝 기획서를 쓰는 중이에요')}>📝 답하고 기획서 쓰기</button>
+            <button className="ghost" onClick={() => run(api.maker.answer(job.id, [], images.get(job.id) || null), '추천 답으로 기획서를 써요')}>추천 답 그대로</button>
+          </div>
+        </div>
+      )}
 
       {job.design && (
         <details open={job.status === 'planned'} className="review-box">
@@ -147,7 +168,7 @@ function Job({ job, flash }) {
         </div>
       )}
 
-      {job.status !== 'draft' && job.status !== 'planning' && job.status !== 'planned' && (
+      {!['draft', 'planning', 'planned', 'interview', 'interviewing'].includes(job.status) && (
         <div className={'maker-builds' + (job.builds.length === 2 ? ' two' : '')}>
           {job.builds.map((b) => (
             <div key={b.projectName} className="maker-build">

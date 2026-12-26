@@ -131,4 +131,9 @@ function status() {
   return { node: { bundled: true, npm: !!npmCli() }, python: { bundled: !!pythonDir(), dir: pythonDir() }, binDir };
 }
 
-module.exports = { init, buildEnv, checkTools, checkTool, TOOLS, status, pythonDir, pythonExe, isWin };
+// 내장 npm 실행 정보 (보안 점검의 npm audit 등)
+function npmRunner() {
+  const cli = npmCli();
+  return cli ? { cmd: process.execPath, args: [cli], env: buildEnv({ ELECTRON_RUN_AS_NODE: '1' }) } : null;
+}
+module.exports = { npmRunner, init, buildEnv, checkTools, checkTool, TOOLS, status, pythonDir, pythonExe, isWin };
