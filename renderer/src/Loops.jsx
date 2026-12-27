@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { cleanError } from './util.js';
+import EnhanceButton from './PromptEnhancer.jsx';
 
 const api = window.company;
 const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -62,6 +63,7 @@ function Form({ agents, projects, initial, onSave, onCancel }) {
       </label>
       {isLocal && <p className="hint">🏠 사내 AI 직원은 무료예요. 대신 대화로만 일해요 (파일 작업 X).</p>}
       <label>할 일<textarea rows={3} value={f.prompt} onChange={(e) => set('prompt', e.target.value)} placeholder="예: 오늘 할 일을 3줄로 정리해 줘" /></label>
+      <div className="row"><EnhanceButton small text={f.prompt} kind="loop" agents={agents} onApply={(t) => set('prompt', t)} /></div>
 
       <div className="loop-sched">
         <b>⏰ 언제</b>

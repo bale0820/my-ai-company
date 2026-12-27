@@ -141,6 +141,16 @@ async function captureScreen() {
   }
 }
 const maker = require('./game/maker');
+// ✨ 프롬프트 다듬기 · 🧩 코드 조각 수정
+const promptTools = require('./prompt-tools');
+handle('prompt:enhance', (o) => promptTools.enhance(o));
+handle('prompt:editSnippet', (o) => promptTools.editSnippet(o));
+handle('maker:getConfig', ({ id, projectName }) => maker.getConfig(id, projectName));
+handle('maker:setConfig', ({ id, projectName, values }) => maker.setConfig(id, projectName, values));
+handle('maker:resetConfig', ({ id, projectName }) => maker.resetConfig(id, projectName));
+handle('maker:listFiles', ({ id, projectName }) => maker.listFiles(id, projectName));
+handle('maker:readFile', ({ id, projectName, rel }) => maker.readFile(id, projectName, rel));
+handle('maker:writeFile', ({ id, projectName, rel, text }) => maker.writeFile(id, projectName, rel, text));
 handle('maker:list', () => maker.list());
 handle('maker:genres', () => maker.GENRES);
 handle('maker:create', (spec) => maker.create(spec));
@@ -488,6 +498,7 @@ app.whenReady().then(async () => {
   voice.init({ userDataDir: app.getPath('userData'), bus: company.bus });
   game.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company });
   unityCli.init({ bus: company.bus });
+  promptTools.init({ companyApi: company, usageApi: require('./usage') });
   unityCli.status().catch(() => {}); // 설치된 Unity 미리 확인
   maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company, appCheck });
   company.setPreviewInspector((name) => previewFor(name));

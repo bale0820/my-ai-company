@@ -13,6 +13,7 @@ import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
+import EnhanceButton from './PromptEnhancer.jsx';
 import { startRecording, stopRecording, cancelRecording, speak, stopSpeaking } from './voice.js';
 import { cleanError } from './util.js';
 
@@ -506,6 +507,7 @@ export default function App() {
               placeholder={project ? `${project.name}에서 할 일 지시` : dept ? `${dept.name}에 질문하거나 지시하기` : '지시 내용 입력'}
               disabled={!current}
             />
+            <EnhanceButton small label={false} text={input} kind={project ? 'work' : 'chat'} agents={agents} context={current ? `받는 사람: ${current.name} (${current.title})${project ? ` / 프로젝트: ${project.name}` : ''}` : ''} onApply={(t) => { setInput(t); inputRef.current?.focus(); }} />
             <button
               type="button"
               className={'mic-btn ' + mic}

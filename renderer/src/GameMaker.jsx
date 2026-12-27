@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { cleanError } from './util.js';
+import EnhanceButton from './PromptEnhancer.jsx';
+import { TunePanel, CodePanel } from './GameTune.jsx';
 
 const api = window.company;
 const STATUS = { waiting: '⏳ 대기', creating: '🆕 프로젝트 생성', coding: '✍️ 코드 작성', assembling: '🧱 씬 조립', fixing: '🛠️ 오류 수정', building: '📦 실행 파일 빌드', playtesting: '🎮 자동 플레이 테스트', done: '✅ 완성', failed: '❌ 실패', 'needs-close': '⏸ Unity를 닫아 주세요' };
@@ -78,7 +80,8 @@ function NewForm({ agents, onCreated, flash }) {
         </select>
       </div>
       <label>게임 이름<input value={f.name} onChange={(e) => set('name', e.target.value)} placeholder="예: 토끼와여우섬" /></label>
-      <label>어떤 게임? (프롬프트)<textarea rows={4} value={f.idea} onChange={(e) => set('idea', e.target.value)} placeholder="규칙, 목표, 화면 느낌을 자유롭게. 구체적일수록 잘 만들어요." /></label>
+      <label>어떤 게임? (프롬프트)<textarea rows={f.idea.length > 300 ? 12 : 4} value={f.idea} onChange={(e) => set('idea', e.target.value)} placeholder="대충 써도 돼요. ✨ 자세하게 다듬기를 누르면 AI가 규칙·수치·화면·완성 기준을 채워 줘요." /></label>
+      <div className="row"><EnhanceButton text={f.idea} kind="game" agents={agents} context={`장르: ${GENRE_LABEL[f.genre]} / ${f.dim.toUpperCase()}${f.materials ? `\n자료: ${f.materials.slice(0, 1500)}` : ''}`} onApply={(t) => set('idea', t)} /></div>
       <label>참고 자료 <span className="muted small">(수치·규칙·설정 문서 등 · 텍스트 파일이나 그림 1장 첨부 가능)</span>
         <textarea rows={3} value={f.materials} onChange={(e) => set('materials', e.target.value)} placeholder="예: 토끼 수명 20초, 번식 확률 30%, 여우는 5초마다 배고픔 +1 …" />
       </label>
@@ -127,11 +130,12 @@ function Playtest({ job, b, flash, busy }) {
   );
 }
 
-function Job({ job, flash }) {
+function Job({ job, flash, agents }) {
   const [design, setDesign] = useState(job.design);
   const [edit, setEdit] = useState(false);
   const [req, setReq] = useState({});
   const [answers, setAnswers] = useState([]);
+  const [panel, setPanel] = useState({}); // projectName -> 'tune' | 'code' | null
   useEffect(() => { if (!edit) setDesign(job.design); }, [job.design]);
   const busy = ['building', 'planning', 'interviewing'].includes(job.status);
   const run = (p, ok) => p.then(() => ok && flash(ok)).catch((e) => flash('⚠️ ' + cleanError(e)));
@@ -195,6 +199,14 @@ function Job({ job, flash }) {
               <div className="maker-status">{STATUS[b.status] || b.status}{b.fixes ? ` · 수정 ${b.fixes}번` : ''}</div>
               {b.error && <div className="step-fail">{b.error}</div>}
               <Playtest job={job} b={b} flash={flash} busy={busy} />
+              {(b.status === 'done' || b.status === 'failed' || b.exe) && (
+                <div className="seg two small-seg">
+                  <button className={panel[b.projectName] === 'tune' ? 'on' : ''} onClick={() => setPanel((p) => ({ ...p, [b.projectName]: p[b.projectName] === 'tune' ? null : 'tune' }))}>🎛️ 조정<small>값만 바꾸기 · 0원</small></button>
+                  <button className={panel[b.projectName] === 'code' ? 'on' : ''} onClick={() => setPanel((p) => ({ ...p, [b.projectName]: p[b.projectName] === 'code' ? null : 'code' }))}>📝 코드<small>직접 고치기 · 부분만 AI</small></button>
+                </div>
+              )}
+              {panel[b.projectName] === 'tune' && <TunePanel job={job} b={b} flash={flash} onAskAI={(t) => run(api.maker.revise(job.id, b.projectName, t), '✏️ 조정 값을 만드는 중이에요')} />}
+              {panel[b.projectName] === 'code' && <CodePanel job={job} b={b} flash={flash} busy={busy} />}
               <div className="row wrap">
                 {b.exe && <button onClick={() => run(api.maker.play(job.id, b.projectName))}>🎮 실행</button>}
                 <button className="ghost" disabled={busy} onClick={() => run(api.maker.open(job.id, b.projectName), 'Unity를 여는 중이에요')}>Unity로 열기</button>
@@ -203,6 +215,7 @@ function Job({ job, flash }) {
               {(b.status === 'done' || b.status === 'failed') && !busy && (
                 <div className="row">
                   <input value={req[b.projectName] || ''} onChange={(e) => setReq((r) => ({ ...r, [b.projectName]: e.target.value }))} placeholder="✏️ 고쳐 줘: 여우를 더 빠르게, 그래프 추가 …" />
+                  <EnhanceButton small label={false} text={req[b.projectName]} kind="game" agents={agents} context={`게임 "${job.name}" 수정 요청이다. 다듬은 결과는 짧은 수정 지시(무엇을·얼마나·어디서·확인 방법)로.\n[기획서]\n${job.design.slice(0, 1500)}`} onApply={(t) => setReq((r) => ({ ...r, [b.projectName]: t }))} />
                   <button disabled={!req[b.projectName]?.trim()} onClick={() => run(api.maker.revise(job.id, b.projectName, req[b.projectName]), '✏️ 고치는 중이에요').then(() => setReq((r) => ({ ...r, [b.projectName]: '' })))}>보내기</button>
                 </div>
               )}
@@ -236,7 +249,7 @@ export default function GameMaker({ agents, flash }) {
       <p className="hint">아이디어와 자료를 주면 직원이 기획서를 쓰고, Unity 코드를 짜고, 프로그램이 Unity를 뒤에서 돌려 <b>실행 파일까지</b> 만들어요. 만든 코드에는 한국어 설명 주석이 달려 있어서 공부용으로도 좋아요.</p>
       {showForm && <NewForm agents={agents} flash={flash} onCreated={() => setShowForm(false)} />}
       {!showForm && !jobs.length && <p className="tip"><b>＋ 새 게임</b>을 눌러 장르를 고르면 예시 프롬프트가 채워져요.</p>}
-      {jobs.map((j) => <Job key={j.id} job={j} flash={flash} />)}
+      {jobs.map((j) => <Job key={j.id} job={j} flash={flash} agents={agents} />)}
     </div>
   );
 }

@@ -87,6 +87,10 @@ contextBridge.exposeInMainWorld('company', {
     scan: (projectName) => call('sec:scan', { projectName }),
     review: (projectName, ruleReport) => call('sec:review', { projectName, ruleReport }),
   },
+  prompt: {
+    enhance: (o) => call('prompt:enhance', o),
+    editSnippet: (o) => call('prompt:editSnippet', o),
+  },
   maker: {
     list: () => call('maker:list'),
     genres: () => call('maker:genres'),
@@ -103,6 +107,12 @@ contextBridge.exposeInMainWorld('company', {
     cancel: (id) => call('maker:cancel', { id }),
     remove: (id) => call('maker:remove', { id }),
     playtest: (id, projectName) => call('maker:playtest', { id, projectName }),
+    getConfig: (id, projectName) => call('maker:getConfig', { id, projectName }),
+    setConfig: (id, projectName, values) => call('maker:setConfig', { id, projectName, values }),
+    resetConfig: (id, projectName) => call('maker:resetConfig', { id, projectName }),
+    listFiles: (id, projectName) => call('maker:listFiles', { id, projectName }),
+    readFile: (id, projectName, rel) => call('maker:readFile', { id, projectName, rel }),
+    writeFile: (id, projectName, rel, text) => call('maker:writeFile', { id, projectName, rel, text }),
     shot: (id, projectName) => call('maker:shot', { id, projectName }),
     askScreen: (id, projectName, question) => call('maker:askScreen', { id, projectName, question }),
   },

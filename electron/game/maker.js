@@ -41,8 +41,93 @@ const UNITY_RULES = `[Unity 자동 제작 규칙 — 반드시 지킨다]
 4. 시뮬레이션은 화면에 상태(시간, 개체 수, 돈 등)를 OnGUI 패널로 보여 주고, 속도 조절(일시정지/1x/2x/4x)과 초기화 버튼을 넣는다.
 5. 성능: 개체는 최대 수를 정하고(예: 300), 물리 코드는 FixedUpdate에. 카메라가 전체가 보이게 배치한다.
 6. 각 스크립트 맨 위에 한국어 주석으로 역할을 2~3줄 설명한다 (CEO가 공부할 수 있게).
-7. Assets/Myco/Editor/MycoBuild.cs 는 프로그램이 관리하는 파일이니 고치지 않는다.
+7. Assets/Myco/Editor/MycoBuild.cs 와 Assets/Myco/Scripts/MycoConfig.cs 는 프로그램이 관리하는 파일이니 고치지 않는다.
+9. 🎛️ 조정 값: 속도·개수·확률·시간·크기·색처럼 CEO가 나중에 직접 바꾸고 싶을 값은 코드에 박지 말고
+   MycoConfig.Float("key", 기본값) / MycoConfig.Int / MycoConfig.Bool / MycoConfig.HexColor("key", 기본색) 으로 읽는다.
+   매 프레임 또는 MycoConfig.Changed 이벤트에서 다시 읽으면 게임 실행 중에도 바로 반영된다.
+   그리고 Assets/StreamingAssets/myco-config.json 을 아래 형식으로 만든다 (8~20개, label은 한국어):
+   {"items":[{"key":"rabbitSpeed","label":"토끼 속도","group":"토끼","type":"number","value":2.5,"min":0.5,"max":10,"step":0.1,"desc":"초당 이동 거리"},
+             {"key":"showGraph","label":"그래프 보이기","group":"화면","type":"bool","value":1},
+             {"key":"grassColor","label":"풀 색","group":"화면","type":"color","text":"#4CAF50"}]}
 8. 다 만들면 만든 파일 목록과 게임 조작법을 짧게 정리해서 답한다.`;
+
+// 🎛️ 조정 값 읽기 (프로그램이 관리): StreamingAssets/myco-config.json → 게임 실행 중에 파일이 바뀌면 1초 안에 반영
+const CONFIG_SCRIPT = `// ⚙️ My AI Company가 관리하는 파일 (고치지 마세요): 🎛️ 조정 값 읽기
+// 값은 Assets/StreamingAssets/myco-config.json 에 있고, 게임 실행 중에 파일이 바뀌면 1초 안에 다시 읽어요.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+public static class MycoConfig
+{
+    [Serializable] public class Item { public string key; public string label; public string group; public string type; public float value; public string text; public float min; public float max; public float step; public string desc; }
+    [Serializable] class FileData { public Item[] items; }
+
+    static Dictionary<string, Item> map;
+    static DateTime stamp;
+    static float nextCheck;
+    public static event Action Changed;   // 값이 바뀌면 불림
+
+    static string FilePath => Path.Combine(Application.streamingAssetsPath, "myco-config.json");
+
+    static void Load()
+    {
+        map = new Dictionary<string, Item>();
+        try
+        {
+            if (!File.Exists(FilePath)) return;
+            stamp = File.GetLastWriteTimeUtc(FilePath);
+            var data = JsonUtility.FromJson<FileData>(File.ReadAllText(FilePath));
+            if (data != null && data.items != null)
+                foreach (var it in data.items) if (!string.IsNullOrEmpty(it.key)) map[it.key] = it;
+        }
+        catch (Exception e) { Debug.LogWarning("[MYCO] config: " + e.Message); }
+    }
+
+    static void Ensure()
+    {
+        if (map != null) return;
+        Load();
+        Watcher.Create();
+    }
+
+    internal static void Poll()
+    {
+        if (Time.unscaledTime < nextCheck) return;
+        nextCheck = Time.unscaledTime + 1f;
+        try
+        {
+            if (File.Exists(FilePath) && File.GetLastWriteTimeUtc(FilePath) != stamp)
+            {
+                Load();
+                Debug.Log("[MYCO] config reloaded");
+                if (Changed != null) Changed();
+            }
+        }
+        catch { }
+    }
+
+    public static float Float(string key, float def) { Ensure(); Item it; return map.TryGetValue(key, out it) ? it.value : def; }
+    public static int Int(string key, int def) { return Mathf.RoundToInt(Float(key, def)); }
+    public static bool Bool(string key, bool def) { return Float(key, def ? 1f : 0f) >= 0.5f; }
+    public static string Text(string key, string def) { Ensure(); Item it; return map.TryGetValue(key, out it) && !string.IsNullOrEmpty(it.text) ? it.text : def; }
+    public static Color HexColor(string key, Color def) { Color c; var t = Text(key, null); return t != null && ColorUtility.TryParseHtmlString(t, out c) ? c : def; }
+
+    class Watcher : MonoBehaviour
+    {
+        public static void Create()
+        {
+            if (!Application.isPlaying) return;
+            var go = new GameObject("[MycoConfig]");
+            go.hideFlags = HideFlags.HideAndDontSave;
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            go.AddComponent<Watcher>();
+        }
+        void Update() { Poll(); }
+    }
+}
+`;
 
 const BUILD_SCRIPT = `// ⚙️ My AI Company가 관리하는 파일 (고치지 마세요): 실행 파일(.exe) 빌드
 using System.Linq;
@@ -289,6 +374,8 @@ async function buildOne(job, b) {
     }
     fs.mkdirSync(path.join(dir, 'Assets', 'Myco', 'Editor'), { recursive: true });
     fs.writeFileSync(path.join(dir, 'Assets', 'Myco', 'Editor', 'MycoBuild.cs'), BUILD_SCRIPT);
+    fs.mkdirSync(path.join(dir, 'Assets', 'Myco', 'Scripts'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'Assets', 'Myco', 'Scripts', 'MycoConfig.cs'), CONFIG_SCRIPT);
 
     // 2) 직원이 코드 작성
     step('coding', `✍️ ${agent.name}이(가) 코드 쓰는 중... (파일 쓰기는 자동 승인, 명령 실행은 결재)`);
@@ -408,6 +495,109 @@ async function askScreen(id, projectName, question) {
   return company.chat(b.agentId, question || '이 게임 화면을 기획서와 비교해서 빠진 것, 이상한 것, 고칠 점을 알려 줘.', { image, context });
 }
 
+// ── 🎛️ 조정 값 (토큰 0원, 다시 빌드도 필요 없음) ─────────────────
+const cfgPaths = (b) => {
+  const dir = projectDir(b.projectName);
+  return {
+    project: path.join(dir, 'Assets', 'StreamingAssets', 'myco-config.json'),
+    build: path.join(dir, 'Builds', 'Win', 'Game_Data', 'StreamingAssets', 'myco-config.json'),
+    defaults: path.join(dir, 'Assets', 'StreamingAssets', 'myco-config.default.json'),
+  };
+};
+const buildOf = (id, projectName) => { const job = find(id); return { job, b: job.builds.find((x) => x.projectName === projectName) || job.builds[0] }; };
+
+function getConfig(id, projectName) {
+  const { b } = buildOf(id, projectName);
+  const p = cfgPaths(b);
+  if (!fs.existsSync(p.project)) return { items: [], missing: true };
+  const data = JSON.parse(fs.readFileSync(p.project, 'utf8'));
+  if (!fs.existsSync(p.defaults)) fs.writeFileSync(p.defaults, JSON.stringify(data, null, 2)); // 처음 값 보관 (되돌리기용)
+  return { items: Array.isArray(data.items) ? data.items : [], live: fs.existsSync(path.dirname(p.build)) };
+}
+
+// values: { key: number|string } — 있는 key만, 범위 안으로
+function setConfig(id, projectName, values) {
+  const { b } = buildOf(id, projectName);
+  const p = cfgPaths(b);
+  const data = JSON.parse(fs.readFileSync(p.project, 'utf8'));
+  for (const it of data.items || []) {
+    if (!(it.key in values)) continue;
+    const v = values[it.key];
+    if (it.type === 'color' || it.type === 'text') {
+      const t = String(v).slice(0, 200);
+      if (it.type === 'color' && !/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(t)) continue;
+      it.text = t;
+    } else {
+      let n = Number(v);
+      if (!Number.isFinite(n)) continue;
+      if (it.type === 'bool') n = n >= 0.5 ? 1 : 0;
+      else {
+        if (typeof it.min === 'number' && it.max > it.min) n = Math.min(it.max, Math.max(it.min, n));
+      }
+      it.value = n;
+    }
+  }
+  const text = JSON.stringify(data, null, 2);
+  fs.writeFileSync(p.project, text);
+  // 이미 만든 .exe 쪽에도 써서 게임을 다시 빌드하지 않고 바로 반영 (실행 중이면 1초 안에)
+  let live = false;
+  if (fs.existsSync(path.dirname(p.build))) { fs.writeFileSync(p.build, text); live = true; }
+  return { items: data.items, live };
+}
+
+function resetConfig(id, projectName) {
+  const { b } = buildOf(id, projectName);
+  const p = cfgPaths(b);
+  if (!fs.existsSync(p.defaults)) throw new Error('처음 값이 없어요');
+  const d = JSON.parse(fs.readFileSync(p.defaults, 'utf8'));
+  const values = Object.fromEntries((d.items || []).map((i) => [i.key, i.type === 'color' || i.type === 'text' ? i.text : i.value]));
+  return setConfig(id, projectName, values);
+}
+
+// ── 📝 코드 보기·편집 (Assets/Myco 안, 프로그램 관리 파일은 읽기 전용) ─────
+const LOCKED = new Set(['Assets/Myco/Editor/MycoBuild.cs', 'Assets/Myco/Scripts/MycoConfig.cs']);
+function safeRel(dir, rel) {
+  const full = path.resolve(dir, String(rel || ''));
+  const root = path.resolve(dir, 'Assets');
+  if (!full.startsWith(root + path.sep)) throw new Error('Assets 폴더 안 파일만 열 수 있어요');
+  if (!/\.(cs|json|txt|shader|md)$/i.test(full)) throw new Error('코드·설정 파일만 열 수 있어요');
+  return full;
+}
+function listFiles(id, projectName) {
+  const { b } = buildOf(id, projectName);
+  const dir = projectDir(b.projectName);
+  const out = [];
+  const walk = (d) => {
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const f = path.join(d, e.name);
+      if (e.isDirectory()) walk(f);
+      else if (/\.(cs|json)$/i.test(e.name) && !e.name.endsWith('.meta') && !e.name.includes('.default.')) {
+        const rel = path.relative(dir, f).split(path.sep).join('/');
+        out.push({ path: rel, size: fs.statSync(f).size, locked: LOCKED.has(rel) });
+      }
+    }
+  };
+  walk(path.join(dir, 'Assets', 'Myco'));
+  walk(path.join(dir, 'Assets', 'StreamingAssets'));
+  return out.sort((a, b2) => Number(a.locked) - Number(b2.locked) || a.path.localeCompare(b2.path));
+}
+function readFile(id, projectName, rel) {
+  const { b } = buildOf(id, projectName);
+  return { path: rel, text: fs.readFileSync(safeRel(projectDir(b.projectName), rel), 'utf8'), locked: LOCKED.has(rel) };
+}
+function writeFile(id, projectName, rel, text) {
+  const { job, b } = buildOf(id, projectName);
+  if (LOCKED.has(rel)) throw new Error('프로그램이 관리하는 파일이라 고칠 수 없어요');
+  const full = safeRel(projectDir(b.projectName), rel);
+  if (!fs.existsSync(full)) throw new Error('없는 파일이에요');
+  if (rel.endsWith('.json')) JSON.parse(text); // JSON 형식 확인
+  fs.writeFileSync(full, String(text));
+  log(job, `[${b.projectName}] 📝 직접 수정: ${rel}`);
+  return { saved: true };
+}
+
 function play(id, projectName) {
   const job = find(id);
   const b = job.builds.find((x) => x.projectName === projectName) || job.builds[0];
@@ -434,4 +624,4 @@ function list() {
   return jobs.map((j) => ({ ...j, builds: j.builds.map((b) => ({ ...b, agentName: company.listAgents().find((a) => a.id === b.agentId)?.name || b.agentId })) }));
 }
 
-module.exports = { playtest, shot, askScreen, init, create, interview, answer, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };
+module.exports = { getConfig, setConfig, resetConfig, listFiles, readFile, writeFile, playtest, shot, askScreen, init, create, interview, answer, plan, updateDesign, build, rebuild, revise, play, openInUnity, cancel, remove, list, GENRES, UNITY_RULES, _parseErrors: parseErrors };
