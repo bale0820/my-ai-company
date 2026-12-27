@@ -332,7 +332,41 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
                 {agents.map((a) => <option key={a.id} value={a.id}>{a.name} · {a.title} ({a.modelLabel})</option>)}
               </select>
             </div>
-            <p className="hint">리뷰어는 파일을 읽기만 하고 고치지 않아요. 리뷰 결과는 작업한 직원의 대화에 보라색으로 표시돼요. 리뷰도 토큰을 쓰니 리뷰어는 Haiku나 Sonnet을 추천해요.</p>
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={settings.crossReview !== false} onChange={(e) => patch({ crossReview: e.target.checked })} />
+              <span>🥊 교차 검토: Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 검토</span>
+            </label>
+            <p className="hint">리뷰어는 파일을 읽기만 하고 고치지 않아요. 리뷰 결과는 작업한 직원의 대화에 보라색으로 표시돼요. 리뷰도 토큰을 쓰니 리뷰어는 Haiku나 Sonnet을 추천해요.<br />🥊 교차 검토는 같은 급의 다른 회사 모델로 바꿔서 검토해요 (예: Sonnet → GPT-6.2 Sol). 같은 모델은 자기 실수를 잘 못 보거든요. 다른 회사가 연결돼 있지 않으면 원래 리뷰어가 검토해요.</p>
+          </div>
+        </section>
+
+        <section>
+          <h3>🔁 한도 자동 전환</h3>
+          <div className="card">
+            <div className="row">
+              <span className="prefix">한도가 차면</span>
+              <select value={settings.failover || 'auto'} onChange={(e) => patch({ failover: e.target.value })}>
+                <option value="auto">다른 회사 모델 → 🏠 사내 AI 순서로 (추천)</option>
+                <option value="other">다른 회사 모델로만 (Claude ↔ GPT)</option>
+                <option value="local">🏠 사내 AI로만 (대화만)</option>
+                <option value="off">끄기 (오류만 보여 주기)</option>
+              </select>
+            </div>
+            <p className="hint">Claude 구독 한도가 차거나 서버가 바쁘면 같은 급의 GPT 모델로 넘겨서 일을 이어 가요 (반대도 같아요). 한도에 걸린 회사는 30분 동안 건너뛰어요. 프로젝트 파일 작업은 사내 AI가 못 해서 다른 회사 모델로만 넘어가요. 대화에는 🔁 표시가 남아요.</p>
+          </div>
+        </section>
+
+        <section>
+          <h3>🔔 작업 완료 알림</h3>
+          <div className="card">
+            <label className="switch">
+              <input type="checkbox" checked={settings.doneAlert !== false} onChange={(e) => patch({ doneAlert: e.target.checked })} />
+              <span>프로젝트 작업이 끝나면 알려 주기 (창이 안 보이면 Windows 알림)</span>
+            </label>
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" disabled={settings.doneAlert === false} checked={settings.doneVoice !== false} onChange={(e) => patch({ doneVoice: e.target.checked })} />
+              <span>🔊 목소리로도 알려 주기 ("김개발이 작업을 마쳤어요")</span>
+            </label>
           </div>
         </section>
 

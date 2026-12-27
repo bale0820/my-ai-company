@@ -117,6 +117,15 @@ export default function App() {
         toggleMic();
       }),
       api.on('models-changed', async () => setModels(await api.models.list())),
+      // 🔔 작업 완료 음성 알림 (지금 그 대화를 보고 있고 🔊 답변 읽기가 켜져 있으면 답변을 읽으니 생략)
+      api.on('work-done', (d) => {
+        const c = voiceCfg.current;
+        if (c.doneAlert === false || c.doneVoice === false) return;
+        const v = view.current;
+        if (c.voiceReadAloud && v.agentId === d.agentId && (v.projectName || '') === d.projectName) return;
+        speak(d.ok ? `${d.agentName}이 ${d.projectName} 작업을 마쳤어요${d.changed ? `. 파일 ${d.changed}개를 바꿨어요` : ''}` : `${d.agentName}의 ${d.projectName} 작업이 실패했어요. 확인해 주세요`, c.voiceName);
+      }),
+      api.on('failover', (d) => flash(d.text)),
       api.market.on('apps-changed', refreshRunning),
       api.market.on('app-stopped', refreshRunning),
       api.market.on('app-url', refreshRunning),

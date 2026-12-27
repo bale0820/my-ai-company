@@ -105,6 +105,10 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  crossReview: true, // 🥊 교차 검토: 같은 회사 모델이면 다른 회사 모델로 검토
+  failover: 'auto', // 🔁 한도 자동 전환: auto(다른 회사→사내 AI) | other | local | off
+  doneAlert: true, // 🔔 작업 완료 알림 (소리 + 창이 안 보일 때 Windows 알림)
+  doneVoice: true, // 🔔 완료를 목소리로 읽기
   remoteEnabled: false, // 폰 리모컨 서버
   remotePort: 4321,
   localEngine: 'builtin', // 🏠 사내 AI 엔진: builtin(내장) | ollama | remote(다른 PC)
@@ -145,6 +149,10 @@ function setSettings(patch) {
   if (!['auto', 'apikey', 'subscription'].includes(next.openaiAuth)) throw new Error('잘못된 GPT 연결 방식');
   next.monthlyBudgetUsd = Math.max(0, Number(next.monthlyBudgetUsd) || 0);
   next.autoReview = !!next.autoReview;
+  next.crossReview = next.crossReview !== false;
+  next.failover = ['auto', 'other', 'local', 'off'].includes(next.failover) ? next.failover : 'auto';
+  next.doneAlert = next.doneAlert !== false;
+  next.doneVoice = next.doneVoice !== false;
   next.remoteEnabled = !!next.remoteEnabled;
   next.remotePort = Math.min(65535, Math.max(1024, parseInt(next.remotePort, 10) || DEFAULTS.remotePort));
   next.reviewerId = String(next.reviewerId || DEFAULTS.reviewerId);

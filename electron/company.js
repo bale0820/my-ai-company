@@ -14,6 +14,7 @@ const versions = require('./versions');
 const codemap = require('./codemap');
 const usage = require('./usage');
 const { runInProject } = require('./work');
+const failover = require('../src/failover');
 
 const bus = new EventEmitter();
 let DIR = null; // 문서/MyAICompany
@@ -304,6 +305,48 @@ async function ask(agent, prompt, maxTokens = 800) {
   return { text: r.text, meta: metaLine(r.provider, r.model, r.usage, rec) };
 }
 
+
+// ── 🔁 한도 자동 전환 ────────────────────────────────────────────
+// fn(target) 을 원래 모델로 실행하고, 한도/과부하 오류면 다른 회사 모델(대화는 사내 AI까지)로 다시 실행한다.
+// onSwitch(target, reason) 로 화면에 알린다. 한도에 걸린 회사는 잠시 건너뛴다.
+async function withFailover(agent, fn, { forWork = false, onSwitch = () => {}, signal } = {}) {
+  const s = getSettings();
+  const mode = s.failover || 'auto';
+  const vendor = failover.vendorOf(agent.provider);
+  const opts = { forWork, mode, isConnected: (p) => resolveProvider(p) !== 'mock', hasLocal: !!process.env.MYCO_LOCAL_MODEL };
+  const original = { provider: agent.provider, model: agent.model };
+  let queue = [original];
+  if (mode !== 'off' && failover.isLimited(vendor)) {
+    const fbs = failover.fallbacks(agent, opts);
+    if (fbs.length) queue = [...fbs, original]; // 쉬는 중인 회사는 맨 뒤로
+  }
+  let firstErr = null;
+  for (let i = 0; i < queue.length; i++) {
+    const target = queue[i];
+    if (i > 0 || target !== original) onSwitch(target, i === 0 ? 'cooldown' : 'limit', firstErr);
+    try {
+      return { result: await fn(target), target, switched: target !== original };
+    } catch (err) {
+      if (signal?.aborted || mode === 'off' || !failover.isLimitError(err)) throw err;
+      failover.markLimited(failover.vendorOf(target.provider));
+      if (!firstErr) firstErr = err;
+      if (i === queue.length - 1) {
+        // 원래 모델에서 처음 걸렸으면 대체 모델을 뒤에 붙인다
+        const more = failover.fallbacks(agent, opts).filter((f) => !queue.some((q) => q.model === f.model));
+        if (more.length) { queue.push(...more); continue; }
+        const e = new Error(firstErr.message + (queue.length > 1 ? ' (대체 모델도 한도/오류로 실패했어요)' : ` — 🔁 한도 자동 전환을 하려면 ${failover.VENDOR_LABEL[vendor === 'claude' ? 'openai' : 'claude']}도 연결해 두세요`));
+        throw e;
+      }
+    }
+  }
+}
+function switchText(agent, target, reason, err) {
+  const from = failover.VENDOR_LABEL[failover.vendorOf(agent.provider)] || agent.provider;
+  const to = target.provider === 'local' ? '🏠 사내 AI' : modelLabel(target.model);
+  if (reason === 'cooldown') return `🔁 ${from} 한도 휴식 중 (약 ${failover.minutesLeft(failover.vendorOf(agent.provider))}분 남음) → ${to}로 대신 처리`;
+  return `🔁 ${from} 한도/과부하 감지${err ? ` (${String(err.message).slice(0, 60)})` : ''} → ${to}로 자동 전환`;
+}
+
 // ── 작업 중 상태 ─────────────────────────────────────────────────
 const running = new Map(); // histKey -> AbortController
 function busyKeys() {
@@ -403,12 +446,15 @@ function companySnapshot() {
   lines.push(`\n[이번 달 인건비 ${u.month}]`);
   lines.push(`- API 종량제 실제 청구: $${u.apiCostUsd.toFixed(2)} (오늘 $${u.todayApiCostUsd.toFixed(2)}), 월 예산 ${Number(s.monthlyBudgetUsd) ? '$' + s.monthlyBudgetUsd : '없음'}`);
   lines.push(`- 구독으로 쓴 양(API였다면): $${u.accountEstUsd.toFixed(2)}, 캐시로 아낀 금액: $${u.savedUsd.toFixed(2)}, 요청 ${u.requests}회`);
-  lines.push(`\n[설정] 짝꿍 리뷰 ${s.autoReview ? `켜짐(리뷰어 ${findAgent(s.reviewerId)?.name || s.reviewerId})` : '꺼짐'}, 폰 리모컨 ${s.remoteEnabled ? `켜짐(포트 ${s.remotePort})` : '꺼짐'}`);
+  lines.push(`\n[설정] 짝꿍 리뷰 ${s.autoReview ? `켜짐(리뷰어 ${findAgent(s.reviewerId)?.name || s.reviewerId}${s.crossReview !== false ? ', 교차 검토' : ''})` : '꺼짐'}, 한도 자동 전환 ${s.failover === 'off' ? '꺼짐' : '켜짐'}${['claude', 'openai'].filter((v) => failover.isLimited(v)).map((v) => ` (${failover.VENDOR_LABEL[v]} 한도 휴식 중)`).join('')}, 폰 리모컨 ${s.remoteEnabled ? `켜짐(포트 ${s.remotePort})` : '꺼짐'}`);
   return lines.join('\n');
 }
 
 const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - ⚙️ 설정: Claude 로그인/API 키, GPT 엔진 설치·ChatGPT 로그인, 연결 방식, 짝꿍 리뷰, 폰 리모컨
+- 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
+- 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
+- 🔔 작업 완료 알림(설정): 프로젝트 작업이 끝나면 목소리로 알리고, 창이 안 보이면 Windows 알림
 - 왼쪽 📁 프로젝트: 프로젝트를 고르면 직원이 그 폴더에서 파일 작업 (쓰기·명령은 📥 결재)
 - 🏢 사무실: 부서·직원, 🧑‍💼 직원 채용(모델 선택, GPT 모델이면 GPT 직원), 책상 ✕로 퇴사
 - 📋 작업 보드: 할 일 → ▶ 실행 → 검토 → 완료
@@ -484,9 +530,9 @@ async function chat(agentId, message, { forceOriginal = false, reask = false, im
     // 📚 지식 창고: 사내 AI가 답할 때는 항상, Claude·GPT는 설정에서 켰을 때만 (메모만큼 입력 토큰이 늘어난다)
     const useKb = isLocalAgent || useLocal || getSettings().knowledgeForAll;
     const kb = useKb ? await knowledge.contextFor(message) : { block: '', count: 0 };
-    const request = (local) => askLLM({
-      provider: local ? 'local' : agent.provider,
-      model: local ? 'local:auto' : agent.model,
+    const request = (local, target = null) => askLLM({
+      provider: local ? 'local' : (target || agent).provider,
+      model: local ? 'local:auto' : (target || agent).model,
       system: agent.system,
       // 최근 10개만 보낸다 (오래된 대화까지 매번 보내면 입력 토큰이 계속 쌓인다)
       messages: (() => {
@@ -498,7 +544,7 @@ async function chat(agentId, message, { forceOriginal = false, reask = false, im
         return out;
       })(),
       maxTokens: 1024,
-      image: local ? null : image,
+      image: local || target?.provider === 'local' ? null : image,
     });
     let result;
     let note = '';
@@ -512,7 +558,12 @@ async function chat(agentId, message, { forceOriginal = false, reask = false, im
         checkBudget(agent);
       }
     }
-    if (!useLocal) result = await request(false);
+    if (!useLocal) {
+      const fo = await withFailover(agent, (t) => request(false, t), {
+        onSwitch: (t, reason, err) => { note += switchText(agent, t, reason, err).replace(/\s*\(.*?\)\s*→/, ' →') + ' · '; },
+      });
+      result = fo.result;
+    }
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage });
     const routeNote = useLocal ? `🔀 쉬운 질문 → 사내 AI가 대신 답함 (${route.by === 'rule' ? '규칙' : 'AI'} 판단) · ` : note;
     const meta = routeNote + metaLine(result.provider, result.model, result.usage, rec) + (kb.count ? ` · 📚 메모 ${kb.count}개 참고` : '');
@@ -560,13 +611,13 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
         if (block) pushLog(key, { role: 'activity', content: `🗺️ 코드 지도 전달 (파일 ${map.files}개 · 약 ${Math.ceil(map.mapChars / 3.2).toLocaleString()}토큰)` }, ctx);
       } catch {}
     }
-    result = await runInProject({
-      agent,
+    const fo = await withFailover(agent, (t) => runInProject({
+      agent: t.model === agent.model ? agent : { ...agent, provider: t.provider, model: t.model },
       project,
-      message,
+      message: t.model === agent.model ? message : `(원래 담당 모델이 사용 한도에 걸려서 네가 이어받았다. 폴더의 현재 상태를 먼저 확인하고, 이미 된 부분은 건너뛰고 남은 부분을 이어서 해줘.)\n\n${message}`,
       extraSystem: [extra, mapBlock].filter(Boolean).join('\n\n'),
       previewTool: previewInspector && canPreview(project.path) ? () => previewInspector(projectName) : null,
-      sessionId: sessions[key],
+      sessionId: t.model === agent.model ? sessions[key] : undefined,
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
       requestApproval: (req) => {
@@ -576,7 +627,17 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
         }
         return requestApproval({ ...req, key, agentId, agentName: agent.name, projectName, taskId });
       },
+    }), {
+      forWork: true,
+      signal: abortController.signal,
+      onSwitch: (t, reason, err) => {
+        const text = switchText(agent, t, reason, err);
+        pushLog(key, { role: 'note', content: text + ' (작업은 같은 폴더에서 이어져요. 🕰️ 기록으로 언제든 되돌릴 수 있어요)' }, ctx);
+        bus.emit('failover', { agentId, agentName: agent.name, projectName, text });
+      },
     });
+    result = fo.result;
+    if (fo.switched) result.sessionId = undefined; // 다른 회사 세션은 원래 직원 대화에 섞지 않는다
     if (result.sessionId) { sessions[key] = result.sessionId; saveSessions(); }
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage, costUsd: result.costUsd || undefined });
     const entry = pushLog(key, { role: 'assistant', content: result.text || '(작업 완료)', meta: metaLine(result.provider, result.model, result.usage, rec) }, ctx);
@@ -594,19 +655,38 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
       }
     } catch {}
     setRunning(key, null);
+    // 🔔 작업 완료 알림 (화면: 소리, 창이 안 보이면 Windows 알림)
+    bus.emit('work-done', { agentId, agentName: agent.name, projectName, ok: !!result, model: result?.model, summary: String(result?.text || '').replace(/\s+/g, ' ').slice(0, 120), changed: (result?.changedFiles || []).length });
     // 짝꿍 리뷰: 설정이 켜져 있고 파일이 바뀌었으면 리뷰어가 자동으로 검토
     const s = getSettings();
     if (result && s.autoReview && (result.changedFiles || []).length) {
       const reviewerId = s.reviewerId || 'qa';
       if (reviewerId !== agentId && findAgent(reviewerId)) {
-        await review(reviewerId, agentId, projectName, result.changedFiles).catch(() => {});
+        await review(reviewerId, agentId, projectName, result.changedFiles, result.model).catch(() => {});
       }
     }
   }
 }
 
+
+// 🥊 교차 검토용 리뷰어: 설정이 켜져 있고, 만든 모델과 리뷰어가 같은 회사면 다른 회사의 같은 급 모델로 바꾼다
+function crossReviewer(reviewer, workerModel) {
+  const s = getSettings();
+  if (s.crossReview === false) return { agent: reviewer, crossed: false, note: '' };
+  const { providerOf } = require('../src/pricing');
+  const wv = failover.vendorOf(providerOf(workerModel));
+  const rv = failover.vendorOf(reviewer.provider);
+  if (wv === 'local' || rv !== wv) return { agent: reviewer, crossed: rv !== wv && wv !== 'local', note: rv !== wv ? '🥊 다른 회사 모델이 검토' : '' };
+  const other = wv === 'claude' ? 'openai' : 'claude';
+  if (resolveProvider(other) === 'mock' || failover.isLimited(other)) {
+    return { agent: reviewer, crossed: false, note: `같은 회사 모델로 검토 (${failover.VENDOR_LABEL[other]} 연결하면 🥊 교차 검토)` };
+  }
+  const model = failover.counterpart(reviewer.model, rv);
+  return { agent: { ...reviewer, provider: other, model }, crossed: true, note: `🥊 교차 검토: ${modelLabel(model)}가 ${failover.VENDOR_LABEL[wv]} 작업을 검토` };
+}
+
 // 짝꿍 리뷰: 리뷰어가 바뀐 파일을 "읽기만" 하고 검토 의견을 남긴다 (결과는 작업한 직원의 대화에 표시)
-async function review(reviewerId, workerId, projectName, files) {
+async function review(reviewerId, workerId, projectName, files, workerModel = null) {
   const reviewer = findAgent(reviewerId);
   const worker = findAgent(workerId);
   if (!reviewer || !worker) throw new Error('없는 직원입니다');
@@ -616,11 +696,14 @@ async function review(reviewerId, workerId, projectName, files) {
   if (running.has(reviewKey)) throw new Error('이미 리뷰 중이에요');
   checkBudget(reviewer);
   const ctx = { agentId: workerId, projectName };
-  pushLog(key, { role: 'activity', content: `🔁 ${reviewer.name}이(가) 리뷰를 시작했어요: ${files.join(', ')}` }, ctx);
+  // 🥊 교차 검토: 만든 모델과 같은 회사 모델이면 다른 회사 모델로 바꿔서 검토 (같은 모델은 자기 실수를 잘 못 본다)
+  const cross = crossReviewer(reviewer, workerModel || worker.model);
+  const reviewAgent = cross.agent;
+  pushLog(key, { role: 'activity', content: `🔁 ${reviewer.name}이(가) 리뷰를 시작했어요${cross.note ? ` · ${cross.note}` : ''}: ${files.join(', ')}` }, ctx);
   setRunning(reviewKey, new AbortController());
   try {
-    const r = await runInProject({
-      agent: reviewer,
+    const { result: r, target: rt } = await withFailover(reviewAgent, (t) => runInProject({
+      agent: t.model === reviewAgent.model ? reviewAgent : { ...reviewAgent, provider: t.provider, model: t.model },
       project,
       readOnly: true,
       message:
@@ -630,9 +713,9 @@ async function review(reviewerId, workerId, projectName, files) {
       extraSystem: '지금은 코드 리뷰어 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.' + (getSettings().codeMap !== false ? '\n\n' + (() => { try { return codemap.promptBlock(project).block; } catch { return ''; } })() : ''),
       onEvent: (ev) => ev.kind === 'activity' && pushLog(key, { role: 'activity', content: `🔁 ${ev.text}` }, ctx),
       requestApproval: async () => ({ approved: false, reason: '리뷰는 읽기 전용' }),
-    });
+    }), { forWork: true, onSwitch: (t, reason, err) => pushLog(key, { role: 'activity', content: '🔁 리뷰어 ' + switchText(reviewAgent, t, reason, err) }, ctx) });
     const rec = usage.record({ agentId: reviewerId, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
-    return pushLog(key, { role: 'review', reviewer: reviewer.name, content: r.text || '(리뷰 완료)', meta: `🔁 ${reviewer.name} 리뷰 · ` + metaLine(r.provider, r.model, r.usage, rec) }, ctx);
+    return pushLog(key, { role: 'review', reviewer: reviewer.name, content: r.text || '(리뷰 완료)', meta: `${failover.vendorOf(rt.provider) !== failover.vendorOf(require('../src/pricing').providerOf(workerModel || worker.model)) ? '🥊 교차 검토' : '🔁'} ${reviewer.name} 리뷰 · ` + metaLine(r.provider, r.model, r.usage, rec) }, ctx);
   } catch (err) {
     return pushLog(key, { role: 'review', reviewer: reviewer.name, content: '⚠️ 리뷰 실패: ' + err.message }, ctx);
   } finally {

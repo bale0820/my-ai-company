@@ -41,7 +41,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -505,6 +505,21 @@ app.whenReady().then(async () => {
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로
+  // 🔔 작업 완료 / 🔁 한도 전환: 창이 안 보이면 Windows 알림으로
+  const notifyIfAway = (title, body) => {
+    if (settings.getSettings().doneAlert === false) return;
+    const win = BrowserWindow.getAllWindows()[0];
+    if (win && win.isFocused()) return;
+    try {
+      const { Notification } = require('electron');
+      if (!Notification.isSupported()) return;
+      const n = new Notification({ title, body: String(body || '').slice(0, 140) });
+      n.on('click', () => { if (win) { win.show(); win.focus(); } });
+      n.show();
+    } catch {}
+  };
+  company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
+  company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
   company.bus.on('loop-report', (r) => {
     const win = BrowserWindow.getAllWindows()[0];
     if (win && win.isFocused()) return;
