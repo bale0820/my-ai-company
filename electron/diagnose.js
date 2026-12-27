@@ -52,6 +52,17 @@ const CHECKS = [
     return { status: 'ok', detail: '준비됨 (Claude ↔ GPT' + (process.env.MYCO_LOCAL_MODEL ? ' → 🏠 사내 AI' : '') + ')' };
   } },
 
+  { id: 'portal', group: '🔌 AI 연결', label: '🤝 고객 포털 서버', run: async () => {
+    const st = deps.portalStatus ? deps.portalStatus() : null;
+    if (!st || !st.configured) return { status: 'info', detail: '설정 안 함 (고객 요청을 받으려면 🤝 고객팀 → ⚙️ 서버 연결)' };
+    try {
+      const r = await deps.portalTest();
+      return { status: 'ok', detail: `연결됨 (${st.url}) · 고객 ${r.customers}명 · 요청 ${r.requests}건` };
+    } catch (err) {
+      return { status: 'fail', detail: `${String(err.message).slice(0, 140)} — 서버(미니 PC)가 켜져 있는지, 주소·토큰이 맞는지 확인하세요.` };
+    }
+  } },
+
   // ── 사내 AI ──
   { id: 'local', group: '🏠 사내 AI', label: '사내 AI 모델', run: async () => {
     const st = await deps.localStatus();

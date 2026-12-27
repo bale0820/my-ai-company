@@ -9,6 +9,7 @@ const FIELDS = [
   { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
   { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
   { name: 'CLAUDE_MODEL', label: 'Claude 모델', secret: false, placeholder: 'claude-sonnet-5-5' },
+  { name: 'MYCO_PORTAL_TOKEN', label: '고객 포털 관리자 토큰 (🤝 고객팀)', secret: true, placeholder: '서버 .env의 ADMIN_TOKEN' },
   { name: 'GITHUB_TOKEN', label: 'GitHub 토큰 (자동 업데이트 · 앱 마켓 검색 한도)', secret: true, placeholder: 'github_pat_... (권한 없이 만든 토큰이면 충분)' },
 ];
 
@@ -105,6 +106,9 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  portalUrl: '', // 🤝 고객 포털 서버 주소 (예: https://portal.내도메인.com 또는 http://192.168.0.50:8080)
+  customerAutoTriage: true, // 새 고객 요청이 오면 고객팀이 요약 + 확인 질문 초안 작성
+  customerDayRate: 300000, // 견적서 1인일 단가 (원)
   crossReview: true, // 🥊 교차 검토: 같은 회사 모델이면 다른 회사 모델로 검토
   failover: 'auto', // 🔁 한도 자동 전환: auto(다른 회사→사내 AI) | other | local | off
   doneAlert: true, // 🔔 작업 완료 알림 (소리 + 창이 안 보일 때 Windows 알림)
@@ -150,6 +154,10 @@ function setSettings(patch) {
   next.monthlyBudgetUsd = Math.max(0, Number(next.monthlyBudgetUsd) || 0);
   next.autoReview = !!next.autoReview;
   next.crossReview = next.crossReview !== false;
+  next.portalUrl = String(next.portalUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
+  if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
+  next.customerAutoTriage = next.customerAutoTriage !== false;
+  next.customerDayRate = Math.min(Math.max(Math.round(Number(next.customerDayRate) || 300000), 0), 100000000);
   next.failover = ['auto', 'other', 'local', 'off'].includes(next.failover) ? next.failover : 'auto';
   next.doneAlert = next.doneAlert !== false;
   next.doneVoice = next.doneVoice !== false;

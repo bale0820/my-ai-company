@@ -10,6 +10,7 @@ import Market from './Market.jsx';
 import ProjectRun from './ProjectRun.jsx';
 import Knowledge from './Knowledge.jsx';
 import Diagnose from './Diagnose.jsx';
+import Customers from './Customers.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import Loops from './Loops.jsx';
@@ -66,6 +67,7 @@ export default function App() {
   const agentsRef = useRef([]);
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
+  const [cust, setCust] = useState(null); // 🤝 고객팀 요약 (안 읽은 수, CEO 승인 대기)
   const sendRef = useRef(null);
 
   const key = (agentId, projectName) => `${agentId}::${projectName || ''}`;
@@ -129,11 +131,14 @@ export default function App() {
         speak(d.ok ? `${d.agentName}이 ${d.projectName} 작업을 마쳤어요${d.changed ? `. 파일 ${d.changed}개를 바꿨어요` : ''}` : `${d.agentName}의 ${d.projectName} 작업이 실패했어요. 확인해 주세요`, c.voiceName);
       }),
       api.on('failover', (d) => flash(d.text)),
+      api.on('customers-changed', (s) => setCust(s)),
+      api.on('customer-notice', (d) => flash(`${d.title}${d.body ? ` — ${d.body}` : ''}`)),
       api.market.on('apps-changed', refreshRunning),
       api.market.on('app-stopped', refreshRunning),
       api.market.on('app-url', refreshRunning),
     ];
     // 🩺 켜고 10초 뒤 조용히 자가 진단 (문제가 있으면 🩺 버튼에 숫자가 뜬다)
+    api.cust.summary().then(setCust).catch(() => {});
     const diagTimer = setTimeout(() => api.diag.run().then((r) => setDiag(r.summary)).catch(() => {}), 10000);
     offs.push(() => clearTimeout(diagTimer));
     const onFocus = () => refreshAgents(); // 창으로 돌아오면 연결 상태 다시 읽기
@@ -320,6 +325,9 @@ export default function App() {
         <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>
+        <button className={`settings-btn${cust?.waitingCeo ? ' diag-meh' : ''}`} onClick={() => setModal('customers')} title="고객팀: 고객 포털로 들어온 요청 관리">
+          🤝 고객{cust?.unread ? ` ${cust.unread}` : ''}{cust?.waitingCeo ? ' ⭐' : ''}
+        </button>
         <button className={`settings-btn${diag?.fail ? ' diag-bad' : diag?.warn ? ' diag-meh' : ''}`} onClick={() => setModal('diagnose')} title="자가 진단: 프로그램이 제대로 돌아가는지 점검">
           🩺{diag ? (diag.fail ? ` ${diag.fail}` : diag.warn ? ` ${diag.warn}` : '') : ''}
         </button>
@@ -329,6 +337,18 @@ export default function App() {
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
       {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings agents={agents} focus={settingsFocus} onClose={() => { setModal(null); setSettingsFocus(''); }} onChanged={refreshAgents} />}
+      {modal === 'customers' && (
+        <Customers
+          agents={agents}
+          flash={flash}
+          onClose={() => setModal(null)}
+          onOpenProject={(projectName, agentId) => {
+            setModal(null);
+            const agent = agentsRef.current.find((a) => a.id === agentId) || agentsRef.current.find((a) => a.departmentId === 'dev') || agentsRef.current[0];
+            if (agent) open(agent, projects.find((x) => x.name === projectName) || { name: projectName });
+          }}
+        />
+      )}
       {modal === 'diagnose' && (
         <Diagnose
           onClose={() => setModal(null)}

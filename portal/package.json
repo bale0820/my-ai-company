@@ -1,0 +1,10 @@
+{
+  "name": "myco-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My AI Company 고객 포털 서버 (저전력 홈서버용)",
+  "main": "server.js",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node --no-warnings=ExperimentalWarning server.js" },
+  "dependencies": { "express": "^4.21.2" }
+}

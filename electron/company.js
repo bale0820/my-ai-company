@@ -80,7 +80,7 @@ function loadDepartments() {
       list.unshift(JSON.parse(JSON.stringify(def)));
       changed = true;
     }
-    if (!list.some((d) => d.id === def.id) && (def.id === 'lab' || def.id === 'game')) {
+    if (!list.some((d) => d.id === def.id) && ['lab', 'game', 'customer'].includes(def.id)) {
       list.push(JSON.parse(JSON.stringify(def)));
       changed = true;
     }
@@ -454,6 +454,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - ⚙️ 설정: Claude 로그인/API 키, GPT 엔진 설치·ChatGPT 로그인, 연결 방식, 짝꿍 리뷰, 폰 리모컨
 - 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
+- 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. 서버 설치 파일(zip)도 여기서 만듦
 - 🩺 자가 진단(상단 🩺 버튼): Claude·GPT 연결, 한도 휴식, 사내 AI, 저장 공간·메모리, 기록 파일 손상, 결재 대기, 업데이트, 폰 리모컨, 음성, Unity를 한 번에 점검하고 고치기 버튼 제공. 켜고 10초 뒤 자동 점검
 - 🔔 작업 완료 알림(설정): 프로젝트 작업이 끝나면 목소리로 알리고, 창이 안 보이면 Windows 알림
 - 왼쪽 📁 프로젝트: 프로젝트를 고르면 직원이 그 폴더에서 파일 작업 (쓰기·명령은 📥 결재)

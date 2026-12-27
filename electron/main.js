@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -467,6 +467,83 @@ market.bus.on('app-url', ({ id, url }) => {
 handle('update:status', () => updater.status());
 handle('update:check', () => updater.check());
 handle('update:download', () => updater.download());
+
+// 🤝 고객팀 (고객 포털 서버 연결)
+const customers = require('./customers');
+const { dialog } = require('electron');
+// HTML → PDF (보이지 않는 창에서 인쇄)
+async function renderPdf(html) {
+  const tmp = path.join(app.getPath('temp'), `myco-doc-${process.pid}-${Date.now()}.html`);
+  fs.writeFileSync(tmp, html);
+  const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
+  try {
+    await w.loadFile(tmp);
+    return await w.webContents.printToPDF({
+      pageSize: 'A4', printBackground: true, preferCSSPageSize: true, displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: '<div style="font-size:7.5pt;color:#7a8394;width:100%;padding:0 16mm;display:flex;justify-content:space-between"><span class="title"></span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
+    });
+  } finally {
+    w.destroy();
+    fs.rm(tmp, { force: true }, () => {});
+  }
+}
+const custDir = () => path.join(COMPANY_DIR, 'customers');
+const insideCustDir = (p) => { const full = path.resolve(String(p || '')); return full.startsWith(custDir() + path.sep) ? full : null; };
+handle('cust:summary', () => customers.summary());
+handle('cust:sync', () => customers.sync());
+handle('cust:test', () => customers.testConnection());
+handle('cust:list', () => customers.list());
+handle('cust:get', ({ id }) => customers.get(id));
+handle('cust:triage', ({ id }) => customers.triage(id));
+handle('cust:draftReply', ({ id, hint }) => customers.draftReply(id, hint));
+handle('cust:saveDraft', ({ id, draft }) => customers.saveDraft(id, draft));
+handle('cust:send', ({ id, body, kind }) => customers.send(id, { body, kind }));
+handle('cust:setStatus', ({ id, status, note }) => customers.setStatus(id, status, note));
+handle('cust:makeSpec', ({ id, note }) => customers.makeSpec(id, { note }));
+handle('cust:makeQuote', ({ id, note }) => customers.makeQuote(id, { note }));
+handle('cust:sendDoc', ({ id, docId, message }) => customers.sendDoc(id, docId, { message }));
+handle('cust:approve', ({ id, agentId, start, projectName, force }) => customers.approveAndAssign(id, { agentId, start, projectName, force }));
+handle('cust:demo', async ({ id, message, pick }) => {
+  let files = [];
+  if (pick) {
+    const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: '시연 자료 고르기 (사진·영상·문서)', properties: ['openFile', 'multiSelections'] });
+    if (r.canceled) return false;
+    files = r.filePaths;
+  }
+  return customers.demo(id, { message, files });
+});
+handle('cust:deliver', async ({ id, notes }) => {
+  const r = await dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: '납품할 결과물 고르기 (zip 권장)', properties: ['openFile', 'multiSelections'] });
+  if (r.canceled) return false;
+  return customers.deliver(id, { files: r.filePaths, notes: notes || [] });
+});
+handle('cust:openDoc', async ({ file }) => {
+  const full = insideCustDir(file);
+  if (!full) throw new Error('열 수 없는 파일이에요');
+  const err = await shell.openPath(full);
+  if (err) throw new Error(err);
+  return true;
+});
+handle('cust:openFile', async ({ id, fileId, name }) => {
+  const file = await customers.downloadFile(id, fileId, name);
+  // 고객이 올린 파일은 바로 실행하지 않고 폴더에서 보여 준다 (안전)
+  shell.showItemInFolder(file);
+  return file;
+});
+handle('cust:invites', () => customers.invites());
+handle('cust:createInvite', ({ note, days }) => customers.createInvite(note, days));
+handle('cust:customers', () => customers.customers());
+handle('cust:disable', ({ customerId, disabled }) => customers.disableCustomer(customerId, disabled));
+handle('cust:exportServer', async ({ portalName, newToken }) => {
+  const r = await dialog.showSaveDialog(BrowserWindow.getAllWindows()[0], { title: '서버 설치 파일 저장', defaultPath: path.join(app.getPath('downloads'), 'myco-portal.zip'), filters: [{ name: 'zip', extensions: ['zip'] }] });
+  if (r.canceled) return null;
+  const out = customers.exportServer(r.filePath, { portalName, newToken });
+  shell.showItemInFolder(out.file);
+  return out;
+});
+handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
+
 // 🩺 자가 진단
 const diagnose = require('./diagnose');
 handle('diag:run', () => diagnose.run());
@@ -532,6 +609,8 @@ app.whenReady().then(async () => {
     approvals: () => company.listApprovals().length,
     failover: require('../src/failover'),
     resolveProvider: require('../src/llm').resolveProvider,
+    portalStatus: () => customers.summary(),
+    portalTest: () => customers.testConnection(),
   });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로
@@ -550,6 +629,29 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // 🤝 고객팀: 고객 포털 서버 연결
+  customers.init({
+    companyDir: COMPANY_DIR,
+    getSettings: settings.getSettings,
+    company,
+    usage: require('./usage'),
+    renderPdf,
+    bus: company.bus,
+    portalDir: path.join(__dirname, '..', 'portal'),
+    saveSecret: (name, value) => settings.saveValue(name, value),
+    notify: (title, body) => {
+      company.bus.emit('customer-notice', { title, body });
+      const win = BrowserWindow.getAllWindows()[0];
+      if (win && win.isFocused()) return;
+      try {
+        const { Notification } = require('electron');
+        if (!Notification.isSupported()) return;
+        const n = new Notification({ title, body: String(body || '').slice(0, 140) });
+        n.on('click', () => { if (win) { win.show(); win.focus(); } });
+        n.show();
+      } catch {}
+    },
+  });
   company.bus.on('loop-report', (r) => {
     const win = BrowserWindow.getAllWindows()[0];
     if (win && win.isFocused()) return;

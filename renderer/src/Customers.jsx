@@ -1,0 +1,449 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { cleanError } from './util.js';
+
+const api = window.company;
+const STATUS = {
+  received: '접수', reviewing: '검토 중', waiting_customer: '답변 기다림', spec_review: '문서 확인 요청', approved: '승인됨',
+  in_progress: '개발 중', demo: '시연·검수', delivered: '납품 완료', on_hold: '보류', cancelled: '취소',
+};
+const DOC = { spec: '📄 요구사항 정의서', quote: '💰 견적서', delivery: '📦 납품 확인서' };
+const DOC_STATUS = { draft: '보내기 전', pending: '고객 확인 중', approved: '✅ 고객 승인', changes: '✏️ 수정 요청', info: '참고' };
+const fmt = (ms) => (ms ? new Date(ms).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const won = (n) => `${Math.round(n || 0).toLocaleString('ko-KR')}원`;
+
+// 상태별 "다음 할 일" 안내 (실무 흐름)
+function nextStep(r, local) {
+  const docs = local.docs || [];
+  const spec = [...docs].reverse().find((d) => d.kind === 'spec');
+  if (local.needsCeo) return { text: '고객이 요구사항 정의서를 승인했어요. CEO 승인 → 프로젝트를 만들고 개발팀에 배정하세요.', act: 'approve' };
+  if (['received', 'reviewing'].includes(r.status) && !spec) return { text: local.draft ? '고객팀이 확인 질문 초안을 만들었어요. 읽고 고친 뒤 보내세요.' : '확인 질문을 보내 요구사항을 함께 정리하세요.', act: 'draft' };
+  if (r.status === 'waiting_customer') return { text: '고객의 답을 기다리는 중이에요. 답이 오면 정의서를 만드세요.', act: 'spec' };
+  if (spec && spec.status === 'draft') return { text: `정의서 ${spec.version}을 열어 확인하고 고객에게 보내세요.`, act: 'docs' };
+  if (spec && spec.status === 'changes') return { text: '고객이 정의서 수정을 요청했어요. 의견을 반영해 새 버전을 만드세요.', act: 'spec' };
+  if (r.status === 'spec_review') return { text: '고객이 문서를 확인하는 중이에요.', act: null };
+  if (r.status === 'in_progress') return { text: `「${local.projectName}」 프로젝트로 개발 중이에요. 결과가 나오면 시연을 요청하세요.`, act: 'demo' };
+  if (r.status === 'demo') return { text: '시연·검수 단계예요. 결과물을 납품하고 검수 승인을 받으세요.', act: 'deliver' };
+  if (r.status === 'delivered') return { text: '납품이 끝났어요. 🎉', act: null };
+  return { text: '', act: null };
+}
+
+export default function Customers({ agents = [], onClose, onOpenProject, flash }) {
+  const [tab, setTab] = useState('requests');
+  const [sum, setSum] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [sel, setSel] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+
+  async function refreshSummary() {
+    const s = await api.cust.summary();
+    setSum(s);
+    return s;
+  }
+  async function refreshList() {
+    try {
+      setRows(await api.cust.list());
+      setErr('');
+    } catch (e) {
+      setErr(cleanError(e));
+    }
+  }
+  async function openReq(id) {
+    setSel(id);
+    setDetail(null);
+    try {
+      setDetail(await api.cust.get(id));
+    } catch (e) {
+      setErr(cleanError(e));
+    }
+  }
+  useEffect(() => {
+    refreshSummary().then((s) => {
+      if (!s.configured) setTab('server');
+      else refreshList();
+    });
+    const off = api.on('customers-changed', () => {
+      refreshSummary();
+      refreshList();
+    });
+    return off;
+  }, []);
+  useEffect(() => {
+    if (!sel) return;
+    const off = api.on('customers-changed', () => api.cust.get(sel).then(setDetail).catch(() => {}));
+    return off;
+  }, [sel]);
+
+  async function run(label, fn) {
+    setBusy(label);
+    setErr('');
+    try {
+      return await fn();
+    } catch (e) {
+      setErr(cleanError(e));
+    } finally {
+      setBusy('');
+    }
+  }
+
+  return (
+    <div className="overlay" onClick={onClose}>
+      <div className="modal wide cust" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>🤝 고객팀 {sum?.configured && <span className="muted small">{sum.error ? '⚠️ 서버 연결 안 됨' : `동기화 ${fmt(sum.lastSync)}`}</span>}</h2>
+          <div className="row" style={{ gap: 6 }}>
+            {sum?.configured && <button className="ghost small" disabled={!!busy} onClick={() => run('sync', async () => { await api.cust.sync(); await refreshList(); if (sel) setDetail(await api.cust.get(sel)); })}>🔄 새로고침</button>}
+            <button className="ghost" onClick={onClose}>✕</button>
+          </div>
+        </div>
+        <div className="tabs">
+          <button className={tab === 'requests' ? 'on' : ''} onClick={() => { setTab('requests'); refreshList(); }}>📥 요청{sum?.unread ? ` (${sum.unread})` : ''}</button>
+          <button className={tab === 'people' ? 'on' : ''} onClick={() => setTab('people')}>👥 고객·초대</button>
+          <button className={tab === 'server' ? 'on' : ''} onClick={() => setTab('server')}>⚙️ 서버 연결</button>
+        </div>
+        {sum?.error && tab !== 'server' && <div className="hint warn-text">⚠️ {sum.error}</div>}
+        {err && <div className="hint warn-text">⚠️ {err}</div>}
+
+        {tab === 'requests' && (
+          <div className="cust-split">
+            <div className="cust-list">
+              {!rows.length && <p className="muted small">아직 요청이 없어요. 👥 고객·초대 탭에서 초대 코드를 만들어 고객에게 보내세요.</p>}
+              {rows.map((r) => (
+                <button key={r.id} className={`cust-row${sel === r.id ? ' on' : ''}`} onClick={() => openReq(r.id)}>
+                  <div className="cust-row-top">
+                    <b>{r.title}</b>
+                    {r.unread > 0 && <span className="badge-dot">{r.unread}</span>}
+                  </div>
+                  <div className="small muted">{r.customer_company || r.customer_name} · {fmt(r.updated_at)}</div>
+                  <div className="row" style={{ gap: 4, marginTop: 4 }}>
+                    <span className={`st st-${r.status}`}>{STATUS[r.status] || r.status}</span>
+                    {r.needsCeo && <span className="st st-ceo">CEO 승인 대기</span>}
+                    {r.hasDraft && <span className="st">초안 있음</span>}
+                  </div>
+                </button>
+              ))}
+            </div>
+            <div className="cust-detail">
+              {!sel && <p className="muted">왼쪽에서 요청을 고르세요.</p>}
+              {sel && !detail && <p className="muted">불러오는 중...</p>}
+              {detail && (
+                <Detail
+                  key={detail.id}
+                  r={detail}
+                  agents={agents}
+                  busy={busy}
+                  run={run}
+                  reload={async () => setDetail(await api.cust.get(sel))}
+                  onOpenProject={onOpenProject}
+                  flash={flash}
+                />
+              )}
+            </div>
+          </div>
+        )}
+        {tab === 'people' && <People sum={sum} run={run} busy={busy} />}
+        {tab === 'server' && <Server sum={sum} run={run} busy={busy} onSaved={async () => { const s = await api.cust.configChanged(); setSum(s); if (s.configured) refreshList(); }} />}
+      </div>
+    </div>
+  );
+}
+
+function Detail({ r, agents, busy, run, reload, onOpenProject, flash }) {
+  const local = r.local || {};
+  const [draft, setDraft] = useState(local.draft?.body || '');
+  const [kind, setKind] = useState(local.draft?.kind || 'msg');
+  const [hint, setHint] = useState('');
+  const [note, setNote] = useState('');
+  const [agentId, setAgentId] = useState(() => (agents.find((a) => a.id === 'dev') || agents.find((a) => a.departmentId === 'dev') || agents[0])?.id || '');
+  const [start, setStart] = useState(true);
+  const threadRef = useRef(null);
+  useEffect(() => {
+    setDraft(local.draft?.body || '');
+    setKind(local.draft?.kind || 'msg');
+  }, [local.draft?.at]);
+  useEffect(() => {
+    if (threadRef.current) threadRef.current.scrollTop = threadRef.current.scrollHeight;
+  }, [r.messages?.length]);
+
+  const step = nextStep(r, local);
+  const docs = local.docs || [];
+  const specApproved = (r.documents || []).some((d) => d.kind === 'spec' && d.status === 'approved');
+  const workers = agents.filter((a) => !['office', 'customer', 'lab'].includes(a.departmentId));
+  const customerFiles = (r.files || []).filter((f) => f.owner === 'customer');
+
+  return (
+    <div>
+      <div className="spread">
+        <div>
+          <h3 className="cust-title">{r.title}</h3>
+          <div className="small muted">{r.customer?.name}{r.customer?.company ? ` · ${r.customer.company}` : ''} · {r.customer?.email} · 예산 {r.budget || '미정'} · 일정 {r.deadline || '미정'}</div>
+        </div>
+        <select value={r.status} disabled={!!busy} onChange={(e) => run('status', async () => { await api.cust.setStatus(r.id, e.target.value); await reload(); })}>
+          {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </select>
+      </div>
+
+      {step.text && <div className="next-step">👉 <b>다음 할 일</b> · {step.text}</div>}
+
+      {local.triage && (
+        <div className="card triage">
+          <div className="spread"><b>🧠 고객팀 정리</b><span className="small muted">{local.triage.by} · 규모 {local.triage.size}</span></div>
+          <div>{local.triage.summary}</div>
+          <div className="two-col small">
+            <div><b>원하는 것</b><ul>{(local.triage.wants || []).map((w, i) => <li key={i}>{w}</li>)}</ul></div>
+            <div><b>아직 모르는 점</b><ul>{(local.triage.unclear || []).map((w, i) => <li key={i}>{w}</li>)}</ul></div>
+          </div>
+          {local.triage.risk && <div className="small warn-text">⚠️ {local.triage.risk}</div>}
+        </div>
+      )}
+      {local.aiError && <div className="hint warn-text">⚠️ 자동 정리 실패: {local.aiError}</div>}
+
+      <details className="card" open={!local.triage}>
+        <summary><b>요청 원문</b></summary>
+        <div className="pre">{r.body}</div>
+        {customerFiles.length > 0 && (
+          <div className="small" style={{ marginTop: 6 }}>
+            첨부: {customerFiles.map((f) => <button key={f.id} className="link" onClick={() => run('file', async () => { await api.cust.openFile(r.id, f.id, f.name); flash?.('📁 받은 파일을 폴더에서 보여 줘요 (실행 전에 내용을 확인하세요)'); })}>{f.name}</button>)}
+          </div>
+        )}
+      </details>
+
+      <h3>💬 대화</h3>
+      <div className="cust-thread" ref={threadRef}>
+        {(r.messages || []).map((m) => (
+          <div key={m.id} className={`cm ${m.author} ${m.kind}`}>
+            {m.kind === 'question' && <b>❓ 확인 질문 </b>}
+            {m.body}
+            {m.kind !== 'system' && <div className="cm-meta">{m.author === 'customer' ? '고객' : '우리'} · {fmt(m.created_at)}</div>}
+          </div>
+        ))}
+      </div>
+
+      <div className="card">
+        <div className="spread">
+          <b>✍️ 보낼 글 {local.draft?.by && <span className="small muted">초안: {local.draft.by}</span>}</b>
+          <div className="seg-mini">
+            <button className={kind === 'msg' ? 'on' : ''} onClick={() => setKind('msg')}>일반</button>
+            <button className={kind === 'question' ? 'on' : ''} onClick={() => setKind('question')}>❓ 질문</button>
+          </div>
+        </div>
+        <textarea rows={6} value={draft} placeholder="고객에게 보낼 글. AI 초안을 받거나 직접 쓰세요." onChange={(e) => setDraft(e.target.value)} onBlur={() => api.cust.saveDraft(r.id, draft ? { body: draft, kind } : null)} />
+        <div className="row" style={{ gap: 6, marginTop: 6 }}>
+          <input style={{ flex: 1 }} value={hint} placeholder="AI에게 지시 (선택) — 예: 일정은 2주라고 안내" onChange={(e) => setHint(e.target.value)} />
+          <button className="ghost" disabled={!!busy} onClick={() => run('draft', async () => { const d = await api.cust.draftReply(r.id, hint); setDraft(d.body); setKind(d.kind); })}>{busy === 'draft' ? '⏳ 쓰는 중...' : '🤖 AI 초안'}</button>
+          {!local.triage && <button className="ghost" disabled={!!busy} onClick={() => run('triage', async () => { await api.cust.triage(r.id); await reload(); })}>{busy === 'triage' ? '⏳ 정리 중...' : '🧠 정리 + 질문 만들기'}</button>}
+          <button disabled={!!busy || !draft.trim()} onClick={() => run('send', async () => {
+            if (!window.confirm('이 글을 고객에게 보낼까요? 보낸 글은 고객 포털에 바로 보여요.')) return;
+            await api.cust.send(r.id, draft, kind);
+            setDraft('');
+            await reload();
+            flash?.('📤 고객에게 보냈어요');
+          })}>📤 보내기</button>
+        </div>
+      </div>
+
+      <h3>📑 문서</h3>
+      <div className="card">
+        {!docs.length && <p className="small muted">아직 만든 문서가 없어요. 고객의 답을 받은 뒤 요구사항 정의서를 만드세요.</p>}
+        {docs.slice().reverse().map((d) => (
+          <div key={d.id} className={`doc-row ds-${d.status}`}>
+            <div>
+              <b>{DOC[d.kind] || d.kind} {d.version}</b> <span className="small muted">{fmt(d.at)}{d.total ? ` · 합계 ${won(d.total)}` : ''}</span>
+              <div className="small">{DOC_STATUS[d.status] || d.status}{d.comment ? ` — ${d.comment}` : ''}</div>
+            </div>
+            <div className="row" style={{ gap: 4 }}>
+              <button className="ghost small" onClick={() => run('open', () => api.cust.openDoc(d.file))}>열어 보기</button>
+              {d.status === 'draft' && (
+                <button className="small" disabled={!!busy} onClick={() => run('senddoc', async () => {
+                  if (!window.confirm(`「${d.title}」을 고객에게 보낼까요?\n먼저 「열어 보기」로 내용을 꼭 확인하세요.${d.kind === 'quote' ? '\n견적 금액도 확인하세요.' : ''}`)) return;
+                  await api.cust.sendDoc(r.id, d.id, '');
+                  await reload();
+                  flash?.('📤 문서를 보냈어요');
+                })}>📤 고객에게 보내기</button>
+              )}
+            </div>
+          </div>
+        ))}
+        <div className="row" style={{ gap: 6, marginTop: 8 }}>
+          <input style={{ flex: 1 }} value={note} placeholder="문서에 반영할 지시 (선택) — 예: 관리자 화면은 제외" onChange={(e) => setNote(e.target.value)} />
+          <button className="ghost" disabled={!!busy} onClick={() => run('spec', async () => { await api.cust.makeSpec(r.id, note); setNote(''); await reload(); flash?.('📄 정의서를 만들었어요. 열어서 확인하세요'); })}>{busy === 'spec' ? '⏳ 작성 중...' : docs.some((d) => d.kind === 'spec') ? '📄 정의서 새 버전' : '📄 정의서 만들기'}</button>
+          <button className="ghost" disabled={!!busy || !docs.some((d) => d.kind === 'spec')} onClick={() => run('quote', async () => { await api.cust.makeQuote(r.id, note); setNote(''); await reload(); })}>{busy === 'quote' ? '⏳ 계산 중...' : '💰 견적서'}</button>
+        </div>
+      </div>
+
+      <h3>✅ CEO 승인 · 진행</h3>
+      <div className="card">
+        {local.projectName ? (
+          <div className="row" style={{ gap: 8 }}>
+            <span>📁 프로젝트 <b>{local.projectName}</b>로 진행 중</span>
+            <button className="ghost small" onClick={() => onOpenProject?.(local.projectName, local.assignedTo)}>열기</button>
+          </div>
+        ) : (
+          <>
+            <div className="small" style={{ marginBottom: 6 }}>{specApproved ? '✅ 고객이 요구사항 정의서를 승인했어요.' : '⏳ 고객이 요구사항 정의서를 승인하면 진행할 수 있어요.'}</div>
+            <div className="row" style={{ gap: 6 }}>
+              <select value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+                {workers.map((a) => <option key={a.id} value={a.id}>{a.name} ({a.title})</option>)}
+              </select>
+              <label className="switch"><input type="checkbox" checked={start} onChange={(e) => setStart(e.target.checked)} /><span>바로 개발 시작</span></label>
+              <button disabled={!!busy || !specApproved} onClick={() => run('approve', async () => {
+                if (!window.confirm('CEO 승인: 프로젝트 폴더를 만들고(요구사항 정의서 포함) 담당자에게 배정할까요?\n고객에게는 "개발을 시작했어요"라고 알려요.')) return;
+                const res = await api.cust.approve(r.id, { agentId, start });
+                await reload();
+                flash?.(`📁 「${res.projectName}」 프로젝트를 만들고 배정했어요`);
+              })}>✅ CEO 승인 → 배정</button>
+              {!specApproved && docs.some((d) => d.kind === 'spec' && d.sentDocId) && (
+                <button className="link" onClick={() => run('approve', async () => {
+                  if (!window.confirm('고객 승인 없이 진행할까요? (예: 고객이 전화·메일로 승인한 경우)')) return;
+                  const res = await api.cust.approve(r.id, { agentId, start, force: true });
+                  await reload();
+                  flash?.(`📁 「${res.projectName}」 프로젝트를 만들고 배정했어요`);
+                })}>고객 승인 없이 진행</button>
+              )}
+            </div>
+          </>
+        )}
+        {local.projectName && (
+          <div className="row" style={{ gap: 6, marginTop: 8 }}>
+            <button className="ghost" disabled={!!busy} onClick={() => run('demo', async () => {
+              const msg = window.prompt('고객에게 보낼 시연 안내 (자료는 다음 창에서 고를 수 있어요)', '시연 준비가 끝났어요. 첨부한 화면과 설명을 확인해 주세요.');
+              if (msg == null) return;
+              await api.cust.demo(r.id, msg, window.confirm('시연 자료(사진·영상·문서) 파일도 올릴까요?'));
+              await reload();
+            })}>🎬 시연 요청</button>
+            <button className="ghost" disabled={!!busy} onClick={() => run('deliver', async () => {
+              if (!window.confirm('결과물 파일을 고르면 업로드하고, 수용 기준이 담긴 납품 확인서(검수 승인용)를 함께 보내요. 진행할까요?')) return;
+              await api.cust.deliver(r.id, []);
+              await reload();
+              flash?.('📦 납품 자료를 보냈어요. 고객이 승인하면 납품 완료로 바뀌어요');
+            })}>📦 납품 · 검수 요청</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function People({ sum, run, busy }) {
+  const [inv, setInv] = useState([]);
+  const [cs, setCs] = useState([]);
+  const [note, setNote] = useState('');
+  const [days, setDays] = useState(14);
+  const [made, setMade] = useState(null);
+  async function load() {
+    await run('load', async () => {
+      setInv(await api.cust.invites());
+      setCs(await api.cust.customers());
+    });
+  }
+  useEffect(() => { if (sum?.configured) load(); }, [sum?.configured]);
+  if (!sum?.configured) return <p className="muted">먼저 ⚙️ 서버 연결을 설정하세요.</p>;
+  const link = made ? `${sum.url}/#/signup?code=${made.code}` : '';
+  return (
+    <div>
+      <section>
+        <h3>🎟️ 초대 코드 만들기</h3>
+        <div className="card">
+          <div className="row" style={{ gap: 6 }}>
+            <input style={{ flex: 1 }} value={note} placeholder="누구에게 줄지 메모 (예: OO카페 사장님)" onChange={(e) => setNote(e.target.value)} />
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))}>
+              {[3, 7, 14, 30, 90].map((d) => <option key={d} value={d}>{d}일 유효</option>)}
+            </select>
+            <button disabled={!!busy} onClick={() => run('inv', async () => { setMade(await api.cust.createInvite(note, days)); setNote(''); await load(); })}>만들기</button>
+          </div>
+          {made && (
+            <div className="invite-box">
+              <div>코드 <b className="code">{made.code}</b></div>
+              <div className="small">가입 링크: <span className="code">{link}</span></div>
+              <button className="ghost small" onClick={() => { navigator.clipboard.writeText(`${sum.url}에서 가입해 주세요.\n가입 링크: ${link}\n초대 코드: ${made.code}`); }}>📋 안내 문구 복사</button>
+            </div>
+          )}
+          <p className="hint">초대 코드는 한 번만 쓸 수 있어요. 고객은 코드로 가입한 뒤 요청을 보내요.</p>
+        </div>
+      </section>
+      <section>
+        <h3>👥 고객 ({cs.length})</h3>
+        <div className="card">
+          {!cs.length && <p className="small muted">아직 가입한 고객이 없어요.</p>}
+          {cs.map((c) => (
+            <div key={c.id} className="doc-row">
+              <div><b>{c.name}</b> <span className="small muted">{c.company} · {c.email} · 요청 {c.request_count}건 · {fmt(c.created_at)}</span>{c.disabled ? <span className="st">정지됨</span> : null}</div>
+              <button className="link danger" onClick={() => run('dis', async () => { if (!window.confirm(c.disabled ? '다시 쓸 수 있게 할까요?' : `${c.name}님의 로그인을 막을까요?`)) return; await api.cust.disable(c.id, !c.disabled); await load(); })}>{c.disabled ? '다시 허용' : '로그인 막기'}</button>
+            </div>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3>🎟️ 만든 초대 코드</h3>
+        <div className="card small">
+          {inv.map((i) => (
+            <div key={i.code} className="doc-row">
+              <span><b className="code">{i.code}</b> {i.note}</span>
+              <span className="muted">{i.used_by ? `✅ ${i.used_name} 가입` : i.expires_at < Date.now() ? '만료' : `~${new Date(i.expires_at).toLocaleDateString('ko-KR')}`}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Server({ sum, run, busy, onSaved }) {
+  const [url, setUrl] = useState(sum?.url || '');
+  const [token, setToken] = useState('');
+  const [hasToken, setHasToken] = useState(false);
+  const [name, setName] = useState('');
+  const [test, setTest] = useState(null);
+  useEffect(() => {
+    api.settings.get().then((s) => {
+      setUrl(s.settings.portalUrl || '');
+      setHasToken((s.fields.find((f) => f.name === 'MYCO_PORTAL_TOKEN')?.source || 'none') !== 'none');
+    });
+  }, []);
+  return (
+    <div>
+      <section>
+        <h3>🖥️ 고객 포털 서버</h3>
+        <div className="card">
+          <p className="small">고객은 이 서버의 웹 주소로 요청을 보내요. 서버는 24시간 켜 두는 <b>저전력 미니 PC</b>(Intel N100급, 약 6~10W)에 두는 걸 추천해요. 내 PC가 꺼져 있어도 요청이 쌓이고, 켜면 고객팀이 1분마다 가져와요.</p>
+          <label className="small">서버 주소</label>
+          <input value={url} placeholder="https://portal.내도메인.com 또는 http://192.168.0.50:8080" onChange={(e) => setUrl(e.target.value)} />
+          <label className="small" style={{ marginTop: 8, display: 'block' }}>관리자 토큰 {hasToken && <span className="muted">(저장됨 · 바꿀 때만 입력)</span>}</label>
+          <input type="password" value={token} placeholder={hasToken ? '••••••••' : '서버 .env의 ADMIN_TOKEN (설치 파일을 여기서 만들면 자동 저장)'} onChange={(e) => setToken(e.target.value)} />
+          <div className="row" style={{ gap: 6, marginTop: 8 }}>
+            <button disabled={!!busy} onClick={() => run('save', async () => {
+              await api.settings.set({ portalUrl: url });
+              if (token.trim()) { await api.settings.saveValue('MYCO_PORTAL_TOKEN', token.trim()); setToken(''); setHasToken(true); }
+              await onSaved();
+              setTest(await api.cust.test());
+            })}>💾 저장 + 연결 테스트</button>
+            {test && <span className="small">✅ 연결됨 · 고객 {test.customers}명 · 요청 {test.requests}건 · 파일 {test.diskMb}MB</span>}
+          </div>
+          <p className="hint">토큰은 Windows 보안 저장소에 암호화해서 저장해요. 채팅이나 메신저에 붙여 넣지 마세요.</p>
+        </div>
+      </section>
+      <section>
+        <h3>📦 서버 설치 파일 만들기</h3>
+        <div className="card">
+          <p className="small">서버(미니 PC)에 복사할 zip을 만들어요. 새 관리자 토큰이 담긴 <code>.env</code>가 들어 있고, 같은 토큰이 이 프로그램에도 저장돼요. 설치 방법은 zip 안의 <b>README.md</b>에 단계별로 있어요 (Ubuntu → Docker → <code>docker compose up -d</code> → Cloudflare Tunnel).</p>
+          <div className="row" style={{ gap: 6 }}>
+            <input style={{ flex: 1 }} value={name} placeholder="고객에게 보일 포털 이름 (예: 효진 소프트 고객 포털)" onChange={(e) => setName(e.target.value)} />
+            <button disabled={!!busy} onClick={() => run('export', async () => {
+              const again = hasToken && window.confirm('이미 토큰이 있어요. 새 토큰을 만들까요?\n[확인] 새 토큰 (서버 .env도 새로 바꿔야 해요)\n[취소] 지금 토큰 그대로');
+              const r = await api.cust.exportServer(name, again);
+              if (r) { setHasToken(true); await onSaved(); }
+            })}>📦 만들기</button>
+          </div>
+          <div className="server-steps small">
+            <div><b>1</b> 미니 PC에 Ubuntu Server 설치 · 고정 IP</div>
+            <div><b>2</b> Docker 설치</div>
+            <div><b>3</b> zip 복사 → <code>docker compose up -d --build</code></div>
+            <div><b>4</b> 집 안 테스트: <code>http://서버IP:8080</code></div>
+            <div><b>5</b> 인터넷 공개: Cloudflare Tunnel (공유기 포트 안 열어도 됨)</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

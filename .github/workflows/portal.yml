@@ -1,0 +1,32 @@
+# 고객 포털 서버를 Docker로 만들어 실제로 띄워 보고 API 테스트를 돌린다 (x86 + arm64 빌드 확인)
+name: Portal server test
+
+on:
+  push:
+    paths: ['portal/**', '.github/workflows/portal.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build -t myco-portal:test portal
+      - name: Run container and test
+        run: |
+          TOKEN=$(openssl rand -hex 24)
+          mkdir -p data && sudo chown 1000:1000 data
+          docker run -d --name portal -p 8099:8080 -e ADMIN_TOKEN=$TOKEN -e COOKIE_SECURE=false -v $PWD/data:/data --read-only --tmpfs /tmp myco-portal:test
+          for i in $(seq 1 30); do curl -sf localhost:8099/api/health && break; sleep 1; done
+          PORTAL_URL=http://127.0.0.1:8099 ADMIN_TOKEN=$TOKEN node portal/test/api-test.js
+          docker logs portal
+          ls -la data data/backups
+      - name: Check arm64 build (Raspberry Pi)
+        run: |
+          docker run --privileged --rm tonistiigi/binfmt --install arm64
+          docker buildx create --use
+          docker buildx build --platform linux/arm64 -t myco-portal:arm64 portal
