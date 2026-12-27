@@ -9,6 +9,7 @@ import MeetingRoom from './MeetingRoom.jsx';
 import Market from './Market.jsx';
 import ProjectRun from './ProjectRun.jsx';
 import Knowledge from './Knowledge.jsx';
+import Diagnose from './Diagnose.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import Loops from './Loops.jsx';
@@ -63,6 +64,8 @@ export default function App() {
   const voiceCfg = useRef({});
   const micRef = useRef('idle');
   const agentsRef = useRef([]);
+  const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
+  const [settingsFocus, setSettingsFocus] = useState('');
   const sendRef = useRef(null);
 
   const key = (agentId, projectName) => `${agentId}::${projectName || ''}`;
@@ -130,6 +133,9 @@ export default function App() {
       api.market.on('app-stopped', refreshRunning),
       api.market.on('app-url', refreshRunning),
     ];
+    // 🩺 켜고 10초 뒤 조용히 자가 진단 (문제가 있으면 🩺 버튼에 숫자가 뜬다)
+    const diagTimer = setTimeout(() => api.diag.run().then((r) => setDiag(r.summary)).catch(() => {}), 10000);
+    offs.push(() => clearTimeout(diagTimer));
     const onFocus = () => refreshAgents(); // 창으로 돌아오면 연결 상태 다시 읽기
     window.addEventListener('focus', onFocus);
     return () => {
@@ -314,12 +320,28 @@ export default function App() {
         <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>
+        <button className={`settings-btn${diag?.fail ? ' diag-bad' : diag?.warn ? ' diag-meh' : ''}`} onClick={() => setModal('diagnose')} title="자가 진단: 프로그램이 제대로 돌아가는지 점검">
+          🩺{diag ? (diag.fail ? ` ${diag.fail}` : diag.warn ? ` ${diag.warn}` : '') : ''}
+        </button>
         <button className="settings-btn" onClick={() => setModal('knowledge')} title="지식 창고: 직원에게 가르친 내용">📚 지식</button>
         <button className="settings-btn" onClick={() => setModal('settings')}>⚙️ 설정</button>
       </header>
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
       {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
-      {modal === 'settings' && <Settings agents={agents} onClose={() => setModal(null)} onChanged={refreshAgents} />}
+      {modal === 'settings' && <Settings agents={agents} focus={settingsFocus} onClose={() => { setModal(null); setSettingsFocus(''); }} onChanged={refreshAgents} />}
+      {modal === 'diagnose' && (
+        <Diagnose
+          onClose={() => setModal(null)}
+          onDone={(r) => setDiag(r.summary)}
+          onOpenSettings={(focus) => { setSettingsFocus(focus); setModal('settings'); }}
+          onAsk={async () => {
+            const { agentId } = await api.diag.ask();
+            setModal(null);
+            const chief = agentsRef.current.find((a) => a.id === agentId);
+            if (chief) open(chief, null);
+          }}
+        />
+      )}
       {modal === 'hire' && (
         <HireModal departments={departments} models={models} initialDept={hireDept} onClose={() => setModal(null)} onHired={(m) => flash(`🎉 ${m.name} 입사!`)} />
       )}

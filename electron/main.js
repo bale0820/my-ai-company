@@ -2,6 +2,7 @@
 require('dotenv').config({ path: require('path').join(__dirname, '..', '.env') });
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
+const fs = require('fs');
 const company = require('./company');
 const settings = require('./settings');
 const remote = require('./remote');
@@ -466,6 +467,17 @@ market.bus.on('app-url', ({ id, url }) => {
 handle('update:status', () => updater.status());
 handle('update:check', () => updater.check());
 handle('update:download', () => updater.download());
+// 🩺 자가 진단
+const diagnose = require('./diagnose');
+handle('diag:run', () => diagnose.run());
+handle('diag:last', () => diagnose.last());
+handle('diag:fix', ({ id }) => diagnose.fix(id));
+handle('diag:ask', async () => {
+  const rep = diagnose.last() || (await diagnose.run());
+  const chief = company.listAgents().find((a) => a.departmentId === 'office') || company.listAgents()[0];
+  const entry = await company.chat(chief.id, `${diagnose.reportText(rep)}\n\n위는 우리 프로그램 자가 진단 결과야. ❌와 ⚠️ 중에서 무엇부터 어떻게 고치면 되는지 쉬운 말로 순서대로 알려줘. 정상인 건 말하지 마.`);
+  return { agentId: chief.id, entry };
+});
 handle('update:install', () => {
   company.flushAll(); // 재시작 전에 기록 저장
   return updater.install();
@@ -503,6 +515,24 @@ app.whenReady().then(async () => {
   maker.init({ companyDir: COMPANY_DIR, projectsDir: company.projectsDir(), companyApi: company, appCheck });
   company.setPreviewInspector((name) => previewFor(name));
   company.bus.on('voice-default', (id) => { if (!settings.getSettings().voiceModel) settings.setSettings({ voiceModel: id }); });
+  diagnose.init({
+    companyDir: COMPANY_DIR,
+    getSettings: settings.getSettings,
+    claudeStatus: () => settings.claudeAuthStatus(),
+    gptEngine: () => codexEngine.engineStatus(),
+    gptStatus: () => codexEngine.authStatus(),
+    localStatus: () => require('./local-ai').status(),
+    updateStatus: () => updater.status(),
+    downloadUpdate: () => updater.download(),
+    remoteStatus: () => remote.status(),
+    voiceStatus: () => voice.status(),
+    runtimesStatus: () => runtimes.status(),
+    unityStatus: () => require('./game/unity').status(),
+    hasGameProjects: () => { try { const d = company.projectsDir(); return fs.readdirSync(d).some((n) => fs.existsSync(path.join(d, n, 'ProjectSettings'))); } catch { return false; } },
+    approvals: () => company.listApprovals().length,
+    failover: require('../src/failover'),
+    resolveProvider: require('../src/llm').resolveProvider,
+  });
   loops.init({ dir: COMPANY_DIR, companyApi: company, settings: settings.getSettings, llm: require('../src/llm').askLLM });
   // 예약 작업 결과: 창이 안 보이면 Windows 알림으로
   // 🔔 작업 완료 / 🔁 한도 전환: 창이 안 보이면 Windows 알림으로

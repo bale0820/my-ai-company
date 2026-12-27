@@ -16,7 +16,7 @@ const GPT_AUTH_OPTIONS = [
   { value: 'apikey', label: 'API 키', desc: '쓴 만큼 종량제 과금' },
 ];
 
-export default function Settings({ onClose, onChanged, agents = [] }) {
+export default function Settings({ onClose, onChanged, agents = [], focus = '' }) {
   const [data, setData] = useState(null);
   const [drafts, setDrafts] = useState({});
   const [msg, setMsg] = useState('');
@@ -28,6 +28,16 @@ export default function Settings({ onClose, onChanged, agents = [] }) {
   useEffect(() => {
     load();
   }, []);
+  // 🩺 자가 진단에서 "고치기"로 열었으면 해당 칸으로 스크롤
+  const focused = React.useRef(false);
+  useEffect(() => {
+    if (!data || !focus || focused.current) return;
+    focused.current = true;
+    setTimeout(() => {
+      const h = [...document.querySelectorAll('.modal h3')].find((el) => el.textContent.includes(focus));
+      if (h) { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); h.closest('section')?.classList.add('flash-focus'); }
+    }, 50);
+  }, [data, focus]);
 
   function flash(text) {
     setMsg(text);

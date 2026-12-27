@@ -199,6 +199,12 @@ contextBridge.exposeInMainWorld('company', {
       return () => ipcRenderer.removeListener(channel, handler);
     },
   },
+  diag: {
+    run: () => call('diag:run'),
+    last: () => call('diag:last'),
+    fix: (id) => call('diag:fix', { id }),
+    ask: () => call('diag:ask'),
+  },
   update: {
     status: () => call('update:status'),
     check: () => call('update:check'),
