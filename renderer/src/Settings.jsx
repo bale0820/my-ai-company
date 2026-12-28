@@ -389,6 +389,21 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         <section data-group="work">
+          <h3>☁️ GitHub 동기화 (데스크탑 ↔ 노트북)</h3>
+          <div className="card">
+            <label className="switch">
+              <input type="checkbox" checked={settings.syncRemindOnQuit !== false} onChange={(e) => patch({ syncRemindOnQuit: e.target.checked })} />
+              <span>프로그램을 끌 때 GitHub에 안 올린 변경이 있으면 물어보기</span>
+            </label>
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={settings.syncAutoCheck !== false} onChange={(e) => patch({ syncAutoCheck: e.target.checked })} />
+              <span>다른 PC에서 올린 새 변경이 있는지 10분마다 확인해서 알려 주기</span>
+            </label>
+            <p className="hint">토큰은 🔑 키 탭의 「☁️ GitHub 동기화 토큰」에 넣어요. 프로젝트를 고른 뒤 ☁️ GitHub 탭에서 올리기·받기를 해요.</p>
+          </div>
+        </section>
+
+        <section data-group="work">
           <h3>🔔 작업 완료 알림</h3>
           <div className="card">
             <label className="switch">

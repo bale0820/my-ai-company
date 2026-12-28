@@ -13,6 +13,7 @@ import Diagnose from './Diagnose.jsx';
 import Customers from './Customers.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
+import ProjectSync, { CloneModal } from './ProjectSync.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
 import EnhanceButton from './PromptEnhancer.jsx';
@@ -49,7 +50,8 @@ export default function App() {
   const [monthCost, setMonthCost] = useState(null);
   const [tab, setTab] = useState('office'); // office | board | meeting | loops | game | market | (프로젝트) run | history | map
   // 프로젝트를 닫으면 프로젝트 도구 탭(미리보기·기록·지도)에서 사무실로
-  useEffect(() => { if (!project && ['run', 'history', 'map'].includes(tab)) setTab('office'); }, [project, tab]);
+  useEffect(() => { api.sync.summary().then((r) => setSyncInfo(r.projects || {})).catch(() => {}); }, []);
+  useEffect(() => { if (!project && ['run', 'history', 'map', 'sync'].includes(tab)) setTab('office'); }, [project, tab]);
   const [modal, setModal] = useState(null); // settings | usage | hire
   const [hireDept, setHireDept] = useState(null);
   const [showGlossary, setShowGlossary] = useState(false);
@@ -69,6 +71,7 @@ export default function App() {
   const agentsRef = useRef([]);
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
+  const [syncInfo, setSyncInfo] = useState({}); // ☁️ 프로젝트별 GitHub 연결 상태
   const [cust, setCust] = useState(null); // 🤝 고객팀 요약 (안 읽은 수, CEO 승인 대기)
   const sendRef = useRef(null);
 
@@ -133,6 +136,8 @@ export default function App() {
         speak(d.ok ? `${d.agentName}이 ${d.projectName} 작업을 마쳤어요${d.changed ? `. 파일 ${d.changed}개를 바꿨어요` : ''}` : `${d.agentName}의 ${d.projectName} 작업이 실패했어요. 확인해 주세요`, c.voiceName);
       }),
       api.on('failover', (d) => flash(d.text)),
+      api.on('sync-notice', (d) => flash(d.text)),
+      api.on('sync-changed', () => api.sync.summary().then((r) => setSyncInfo(r.projects || {})).catch(() => {})),
       api.on('customers-changed', (s) => setCust(s)),
       api.on('customer-notice', (d) => flash(`${d.title}${d.body ? ` — ${d.body}` : ''}`)),
       api.market.on('apps-changed', refreshRunning),
@@ -339,6 +344,7 @@ export default function App() {
         </div>
       </header>
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
+      {modal === 'clone' && <CloneModal onClose={() => setModal(null)} onCloned={async (r) => { setProjects(await api.projects.list()); flash(`📥 「${r.name}」을 가져왔어요`); }} />}
       {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
       {modal === 'settings' && <Settings agents={agents} focus={settingsFocus} onClose={() => { setModal(null); setSettingsFocus(''); }} onChanged={refreshAgents} />}
       {modal === 'customers' && (
@@ -386,6 +392,9 @@ export default function App() {
             {projects.map((p) => (
               <li key={p.path} title={p.path} className={project?.name === p.name ? 'selected' : ''} onClick={() => current && open(current, p)}>
                 📂 {p.name}
+                {syncInfo[p.name]?.conflict ? <span className="sync-badge bad" title="GitHub 충돌: ☁️ GitHub 탭에서 해결">⚠️</span>
+                  : syncInfo[p.name]?.remoteNewer ? <span className="sync-badge" title="다른 PC에서 올린 새 변경이 있어요" onClick={(e) => { e.stopPropagation(); if (current) open(current, p); setTab('sync'); }}>⬇️</span>
+                  : syncInfo[p.name] ? <span className="sync-badge dim" title={`GitHub 연결됨: ${syncInfo[p.name].owner}/${syncInfo[p.name].repo}`}>☁️</span> : null}
                 {approvals.some((a) => a.projectName === p.name) && <span className="dot" />}
                 <button
                   className={'run-btn' + (runningIds.includes(p.name) ? ' on' : '')}
@@ -402,6 +411,7 @@ export default function App() {
               </li>
             ))}
           </ul>
+          <button className="ghost small clone-btn" onClick={() => setModal('clone')} title="다른 PC에서 GitHub에 올린 프로젝트를 이 PC로 받기">📥 GitHub에서 가져오기</button>
           <p className="path">{info?.dir}</p>
         </aside>
 
@@ -420,6 +430,7 @@ export default function App() {
                 <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
                 <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
                 <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
+                <button className={tab === 'sync' ? 'on' : ''} onClick={() => setTab('sync')}>☁️ GitHub{syncInfo[project.name]?.remoteNewer ? ' ⬇️' : ''}</button>
               </span>
             )}
           </div>
@@ -503,6 +514,7 @@ export default function App() {
 
           {tab === 'history' && <History project={project} flash={flash} />}
           {tab === 'map' && <CodeMap project={project} />}
+          {tab === 'sync' && project && <ProjectSync project={project} flash={flash} />}
           {tab === 'loops' && <Loops agents={agents} projects={projects} flash={flash} />}
           {tab === 'game' && <GameStudio flash={flash} agents={agents} />}
 

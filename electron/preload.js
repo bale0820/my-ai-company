@@ -194,6 +194,20 @@ contextBridge.exposeInMainWorld('company', {
       return () => ipcRenderer.removeListener(channel, handler);
     },
   },
+  sync: {
+    summary: () => call('sync:summary'),
+    status: (projectName) => call('sync:status', { projectName }),
+    push: (projectName, opts = {}) => call('sync:push', { projectName, ...opts }),
+    pull: (projectName) => call('sync:pull', { projectName }),
+    resolve: (projectName, choice) => call('sync:resolve', { projectName, choice }),
+    link: (projectName, fullName) => call('sync:link', { projectName, fullName }),
+    unlink: (projectName) => call('sync:unlink', { projectName }),
+    repos: () => call('sync:repos'),
+    clone: (fullName, localName) => call('sync:clone', { fullName, localName }),
+    check: () => call('sync:check'),
+    me: () => call('sync:me'),
+    openRepo: (projectName) => call('sync:openRepo', { projectName }),
+  },
   portal: {
     status: () => call('ph:status'),
     start: () => call('ph:start'),

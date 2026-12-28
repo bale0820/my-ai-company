@@ -8,6 +8,7 @@ const fs = require('fs');
 const FIELDS = [
   { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
   { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
+  { name: 'MYCO_GITHUB_SYNC_TOKEN', label: '☁️ GitHub 동기화 토큰 (프로젝트 올리기·받기)', secret: true, placeholder: 'github_pat_... (Administration·Contents: Read and write)' },
   { name: 'MYCO_TUNNEL_TOKEN', label: 'Cloudflare 터널 토큰 (🌐 내 도메인으로 포털 공개)', secret: true, placeholder: 'Cloudflare Zero Trust → Tunnels에서 받은 토큰' },
   { name: 'MYCO_PORTAL_TOKEN', label: '고객 포털 관리자 토큰 (🤝 고객팀)', secret: true, placeholder: '서버 .env의 ADMIN_TOKEN' },
   { name: 'GITHUB_TOKEN', label: 'GitHub 토큰 (자동 업데이트 · 앱 마켓 검색 한도)', secret: true, placeholder: 'github_pat_... (권한 없이 만든 토큰이면 충분)' },
@@ -106,6 +107,8 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  syncRemindOnQuit: true, // ☁️ 끌 때 GitHub에 안 올린 변경이 있으면 물어보기
+  syncAutoCheck: true, // ☁️ 다른 PC에서 올린 새 변경이 있는지 10분마다 확인
   portalMode: 'local', // 🤝 고객 포털: local(이 PC에서 프로그램이 직접 실행) | remote(다른 서버에 연결)
   portalPort: 8080,
   portalAutoStart: true, // 프로그램을 켜면 포털도 자동으로 켜기 (local 모드)
@@ -162,6 +165,8 @@ function setSettings(patch) {
   next.portalUrl = String(next.portalUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
   if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
   next.customerAutoTriage = next.customerAutoTriage !== false;
+  next.syncRemindOnQuit = next.syncRemindOnQuit !== false;
+  next.syncAutoCheck = next.syncAutoCheck !== false;
   next.portalMode = next.portalMode === 'remote' ? 'remote' : 'local';
   next.portalPort = Math.min(Math.max(Math.round(Number(next.portalPort) || 8080), 1024), 65535);
   next.portalAutoStart = next.portalAutoStart !== false;

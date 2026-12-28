@@ -675,3 +675,30 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .set-body[data-show="phone"] section[data-group="phone"],
 .set-body[data-show="keys"] section[data-group="keys"],
 .set-body[data-show="app"] section[data-group="app"] { display: block; }
+
+/* ☁️ GitHub 동기화 */
+.sync { display: flex; flex-direction: column; gap: 10px; max-width: 760px; }
+.sync .card { padding: 12px; }
+.sync-intro { padding: 10px 12px; border-radius: 10px; background: rgba(90,140,255,.08); border: 1px dashed rgba(90,140,255,.35); text-align: center; }
+.sync-alert { padding: 10px 12px; border-radius: 10px; background: rgba(90,140,255,.14); border: 1px solid rgba(90,140,255,.45); }
+.sync-conflict { padding: 12px; border-radius: 10px; background: rgba(255,170,60,.12); border: 1px solid rgba(255,170,60,.5); }
+.sync-error { padding: 10px 12px; border-radius: 10px; background: rgba(255,80,80,.1); border: 1px solid rgba(255,80,80,.4); }
+.sync-ok { padding: 10px 12px; border-radius: 10px; background: rgba(60,200,120,.1); border: 1px solid rgba(60,200,120,.4); }
+.sync-row { margin-top: 8px; }
+.sync-tips ul { margin: 6px 0; padding-left: 18px; }
+.steps-list { margin: 6px 0 8px; padding-left: 18px; line-height: 1.6; }
+.badge-lock { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: rgba(127,127,127,.15); }
+.sync-badge { margin-left: 4px; font-size: 11px; cursor: pointer; }
+.sync-badge.dim { opacity: .45; cursor: default; }
+.sync-badge.bad { color: #e8913a; }
+.clone-btn { width: 100%; margin-top: 6px; }
+.repo-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; max-height: 50vh; overflow: auto; }
+.link.danger { color: #e05555; }
+.warn-text { color: #e8913a; }
+.sync button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 4px; }
+.clone-btn { background: transparent; border: 1px dashed #3a4150; color: #b9bdc6; border-radius: 8px; padding: 7px; font-size: 12px; cursor: pointer; }
+.clone-btn:hover { border-color: #60a5fa; color: #dbe7ff; }
+.sync button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
+/* 탭이 많아지면 한 줄 더 (프로젝트 도구 묶음이 통째로 내려감) */
+.tabs { flex-wrap: wrap !important; overflow: visible !important; row-gap: 6px; }
+.tabs .tab-group { flex: none; }

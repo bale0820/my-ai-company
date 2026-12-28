@@ -126,4 +126,4 @@ function reportText(r) {
   return lines.join('\n');
 }
 
-module.exports = { scan, scanRules, reportText, _mask: mask };
+module.exports = { scan, scanRules, reportText, SECRET_RULES, _mask: mask };

@@ -74,6 +74,7 @@ async function download() {
 
 function install() {
   if (!autoUpdater || state.status !== 'downloaded') throw new Error('먼저 업데이트를 받아 주세요');
+  global.__mycoUpdating = true; // ☁️ 끄기 전 확인창 건너뛰기
   setImmediate(() => autoUpdater.quitAndInstall(false, true)); // 설치 후 자동으로 다시 실행
   return true;
 }

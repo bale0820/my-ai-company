@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -544,6 +544,22 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
 });
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
 
+
+// ☁️ GitHub 동기화 (데스크탑 ↔ 노트북)
+const gitsync = require('./gitsync');
+handle('sync:summary', () => gitsync.summary());
+handle('sync:status', ({ projectName }) => gitsync.status(projectName));
+handle('sync:push', ({ projectName, repoName, message }) => gitsync.push(projectName, { repoName, message }).catch((err) => { if (err.code) return { ok: false, code: err.code, error: err.message, secrets: err.secrets, repo: err.repo }; throw err; }));
+handle('sync:pull', ({ projectName }) => gitsync.pull(projectName));
+handle('sync:resolve', ({ projectName, choice }) => gitsync.resolve(projectName, choice));
+handle('sync:link', ({ projectName, fullName }) => gitsync.linkExisting(projectName, fullName));
+handle('sync:unlink', ({ projectName }) => gitsync.unlink(projectName));
+handle('sync:repos', () => gitsync.listRepos());
+handle('sync:clone', ({ fullName, localName }) => gitsync.cloneRepo(fullName, localName).catch((err) => { if (err.code) return { ok: false, code: err.code, error: err.message, name: err.name }; throw err; }));
+handle('sync:check', () => gitsync.checkAll());
+handle('sync:me', () => gitsync.me());
+handle('sync:openRepo', ({ projectName }) => { const l = gitsync.summary().projects[projectName]; if (l?.owner && l?.repo) shell.openExternal(`https://github.com/${encodeURIComponent(l.owner)}/${encodeURIComponent(l.repo)}`); return true; });
+
 // 🩺 자가 진단
 const diagnose = require('./diagnose');
 handle('diag:run', () => diagnose.run());
@@ -628,6 +644,35 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // ☁️ GitHub 동기화
+  gitsync.init({
+    companyDir: COMPANY_DIR,
+    projectsDir: () => company.projectsDir(),
+    getSettings: settings.getSettings,
+    getToken: () => process.env.MYCO_GITHUB_SYNC_TOKEN || '',
+    versions: company.versions,
+    bus: company.bus,
+    secretRules: require('./secscan').SECRET_RULES,
+    ...(!app.isPackaged && process.env.MYCO_SYNC_TEST_API ? { ghApi: process.env.MYCO_SYNC_TEST_API, gitBase: process.env.MYCO_SYNC_TEST_GIT } : {}), // 개발용 가짜 GitHub
+  });
+  // 다른 PC에서 올린 새 변경 확인 (켠 뒤 15초, 이후 10분마다)
+  const syncCheck = async () => {
+    if (settings.getSettings().syncAutoCheck === false || !process.env.MYCO_GITHUB_SYNC_TOKEN) return;
+    const before = gitsync.summary().projects;
+    const res = await gitsync.checkAll().catch(() => ({}));
+    for (const [name, newer] of Object.entries(res)) {
+      if (newer && !before[name]?.remoteNewer) {
+        const msg = gitsync.summary().projects[name]?.remoteMessage || '';
+        company.bus.emit('sync-notice', { project: name, text: `☁️ 「${name}」에 다른 PC에서 올린 새 변경이 있어요${msg ? `: ${msg}` : ''} — ☁️ GitHub 탭에서 ⬇️ 받기` });
+        const win = BrowserWindow.getAllWindows()[0];
+        if (!win || !win.isFocused()) {
+          try { const { Notification } = require('electron'); if (Notification.isSupported()) new Notification({ title: `☁️ ${name}: 새 변경 있음`, body: '다른 PC에서 올린 변경이 있어요. 이어서 하기 전에 ⬇️ 받기를 하세요.' }).show(); } catch {}
+        }
+      }
+    }
+  };
+  setTimeout(syncCheck, 15000);
+  setInterval(syncCheck, 10 * 60 * 1000);
   // ▶ 이 PC에서 고객 포털 실행
   portalHost.init({
     userDataDir: app.getPath('userData'),
@@ -701,7 +746,42 @@ app.whenReady().then(async () => {
     setTimeout(() => portalHost.start().catch(() => {}), 4000);
   }
 });
+// ☁️ 끄기 전에: GitHub에 안 올린 변경이 있으면 물어본다 (데스크탑 → 노트북으로 옮길 때 잊지 않게)
+let quitChecked = false;
+app.on('before-quit', (e) => {
+  if (quitChecked || global.__mycoUpdating || settings.getSettings().syncRemindOnQuit === false || !process.env.MYCO_GITHUB_SYNC_TOKEN) return;
+  e.preventDefault();
+  (async () => {
+    const list = await Promise.race([gitsync.dirtyLinked(), new Promise((r) => setTimeout(() => r([]), 4000))]).catch(() => []);
+    if (list.length) {
+      const r = await dialog.showMessageBox({
+        type: 'question',
+        buttons: ['☁️ 올리고 끄기', '그냥 끄기', '취소'],
+        defaultId: 0,
+        cancelId: 2,
+        title: 'GitHub에 안 올린 변경',
+        message: `GitHub에 아직 안 올린 변경이 있어요 (${list.length}개 프로젝트)`,
+        detail: list.map((p) => `• ${p.name}${p.changes ? ` — 파일 ${p.changes}개` : ''}`).join('\n') + '\n\n다른 PC에서 이어서 하려면 올려 두세요.',
+      });
+      if (r.response === 2) return;
+      if (r.response === 0) {
+        const fails = [];
+        for (const p of list) {
+          const res = await gitsync.push(p.name).catch((err) => ({ ok: false, error: err.message }));
+          if (!res || res.ok === false || res.conflict) fails.push(`• ${p.name}: ${res?.error || (res?.conflict ? '충돌 (프로그램에서 해결 필요)' : '실패')}`);
+        }
+        if (fails.length) {
+          const r2 = await dialog.showMessageBox({ type: 'warning', buttons: ['그래도 끄기', '취소'], defaultId: 1, cancelId: 1, title: '올리지 못한 프로젝트', message: '일부 프로젝트를 올리지 못했어요', detail: fails.join('\n') });
+          if (r2.response === 1) return;
+        }
+      }
+    }
+    quitChecked = true;
+    app.quit();
+  })().catch(() => { quitChecked = true; app.quit(); });
+});
 app.on('before-quit', () => {
+  if (!quitChecked && !global.__mycoUpdating && settings.getSettings().syncRemindOnQuit !== false && process.env.MYCO_GITHUB_SYNC_TOKEN) return; // 위에서 물어보는 중
   company.flushAll(); // 꺼지기 전에 기록 저장
   market.stopAll(); // 실행 중인 마켓 앱 정리
   require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
