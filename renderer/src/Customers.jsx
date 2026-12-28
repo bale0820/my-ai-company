@@ -557,6 +557,9 @@ function RemoteServer({ sum, run, busy, onSaved }) {
               if (r) { setHasToken(true); await onSaved(); }
             })}>📦 만들기</button>
           </div>
+          <p className="small" style={{ marginTop: 10 }}><b>또는 GitHub에서 바로 설치</b> (서버에서 명령 3줄):</p>
+          <pre className="logbox">{'git clone https://github.com/bale0820/myco-portal.git\ncd myco-portal\n./portal.sh install'}</pre>
+          <p className="hint">설치가 끝나면 나오는 서버 주소와 관리자 토큰을 위 칸에 넣으세요. 비공개 저장소라 clone할 때 GitHub 토큰(읽기 전용)이 필요해요. 내 PC의 portal-data는 <code>./portal.sh restore 폴더</code>로 옮겨요.</p>
           <div className="server-steps small">
             <div><b>1</b> 미니 PC에 Ubuntu Server 설치 · 고정 IP</div>
             <div><b>2</b> Docker 설치</div>

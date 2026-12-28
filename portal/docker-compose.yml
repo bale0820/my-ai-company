@@ -1,4 +1,5 @@
-# 실행: docker compose up -d            (같은 와이파이 안에서만: http://서버IP:8080)
+# 쉬운 방법: ./portal.sh install  (Docker 설치·토큰 생성·실행까지 한 번에)
+# 직접 실행: docker compose up -d            (같은 와이파이 안에서만: http://서버IP:8080)
 #      docker compose --profile tunnel up -d   (Cloudflare Tunnel로 인터넷 공개, 공유기 포트 열 필요 없음)
 services:
   portal:
@@ -8,10 +9,11 @@ services:
     env_file: .env
     environment:
       DATA_DIR: /data
+      PORT: "8080" # 컨테이너 안은 항상 8080, 바깥 포트는 .env의 PORT
     volumes:
       - ./data:/data
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:8080"
     mem_limit: 256m
     read_only: true
     tmpfs:

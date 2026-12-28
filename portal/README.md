@@ -1,5 +1,7 @@
 # 🖥️ My AI Company 고객 포털 서버
 
+> ⚡ **가장 쉬운 설치:** 서버에서 `git clone https://github.com/bale0820/myco-portal.git && cd myco-portal && ./portal.sh install` (별도 저장소 [myco-portal](https://github.com/bale0820/myco-portal), 이 폴더와 같은 코드). zip으로 받았다면 압축을 푼 폴더에서 `./portal.sh install` 도 됩니다.
+
 고객이 요청을 보내고, 질문에 답하고, 요구사항 정의서·견적서를 확인·승인하는 **고객용 웹사이트**입니다.
 내 프로그램(My AI Company)의 **🤝 고객팀**이 이 서버에서 새 요청을 가져와 처리합니다.
 
