@@ -24,6 +24,10 @@ jobs:
 
       - run: npm ci
 
+      # 🤝 고객 포털 서버 부품 (프로그램 안에서 바로 실행할 수 있게 함께 넣는다)
+      - run: npm ci --omit=dev --no-audit --no-fund
+        working-directory: portal
+
       # 내장 Python 준비: python-build-standalone (설치 없이 바로 쓰는 공식 빌드 Python)
       - name: Download portable Python
         shell: pwsh

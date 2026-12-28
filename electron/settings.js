@@ -9,6 +9,7 @@ const FIELDS = [
   { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
   { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
   { name: 'CLAUDE_MODEL', label: 'Claude 모델', secret: false, placeholder: 'claude-sonnet-5-5' },
+  { name: 'MYCO_TUNNEL_TOKEN', label: 'Cloudflare 터널 토큰 (🌐 내 도메인으로 포털 공개)', secret: true, placeholder: 'Cloudflare Zero Trust → Tunnels에서 받은 토큰' },
   { name: 'MYCO_PORTAL_TOKEN', label: '고객 포털 관리자 토큰 (🤝 고객팀)', secret: true, placeholder: '서버 .env의 ADMIN_TOKEN' },
   { name: 'GITHUB_TOKEN', label: 'GitHub 토큰 (자동 업데이트 · 앱 마켓 검색 한도)', secret: true, placeholder: 'github_pat_... (권한 없이 만든 토큰이면 충분)' },
 ];
@@ -106,6 +107,12 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  portalMode: 'local', // 🤝 고객 포털: local(이 PC에서 프로그램이 직접 실행) | remote(다른 서버에 연결)
+  portalPort: 8080,
+  portalAutoStart: true, // 프로그램을 켜면 포털도 자동으로 켜기 (local 모드)
+  portalTunnel: 'off', // 🌐 인터넷 공개: off | quick(임시 주소) | token(내 도메인)
+  portalPublicUrl: '', // token 모드일 때 내 도메인 주소
+  portalName: '',
   portalUrl: '', // 🤝 고객 포털 서버 주소 (예: https://portal.내도메인.com 또는 http://192.168.0.50:8080)
   customerAutoTriage: true, // 새 고객 요청이 오면 고객팀이 요약 + 확인 질문 초안 작성
   customerDayRate: 300000, // 견적서 1인일 단가 (원)
@@ -157,6 +164,13 @@ function setSettings(patch) {
   next.portalUrl = String(next.portalUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
   if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
   next.customerAutoTriage = next.customerAutoTriage !== false;
+  next.portalMode = next.portalMode === 'remote' ? 'remote' : 'local';
+  next.portalPort = Math.min(Math.max(Math.round(Number(next.portalPort) || 8080), 1024), 65535);
+  next.portalAutoStart = next.portalAutoStart !== false;
+  next.portalTunnel = ['off', 'quick', 'token'].includes(next.portalTunnel) ? next.portalTunnel : 'off';
+  next.portalPublicUrl = String(next.portalPublicUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
+  if (next.portalPublicUrl && !/^https:\/\//.test(next.portalPublicUrl)) next.portalPublicUrl = 'https://' + next.portalPublicUrl.replace(/^http:\/\//, '');
+  next.portalName = String(next.portalName || '').replace(/[\r\n]/g, ' ').slice(0, 60);
   next.customerDayRate = Math.min(Math.max(Math.round(Number(next.customerDayRate) || 300000), 0), 100000000);
   next.failover = ['auto', 'other', 'local', 'off'].includes(next.failover) ? next.failover : 'auto';
   next.doneAlert = next.doneAlert !== false;

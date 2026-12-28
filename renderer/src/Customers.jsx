@@ -338,8 +338,9 @@ function People({ sum, run, busy }) {
     });
   }
   useEffect(() => { if (sum?.configured) load(); }, [sum?.configured]);
-  if (!sum?.configured) return <p className="muted">먼저 ⚙️ 서버 연결을 설정하세요.</p>;
-  const link = made ? `${sum.url}/#/signup?code=${made.code}` : '';
+  if (!sum?.configured) return <p className="muted">먼저 ⚙️ 서버 연결에서 포털을 켜거나 연결하세요.</p>;
+  const base = sum.publicUrl || sum.url;
+  const link = made ? `${base}/#/signup?code=${made.code}` : '';
   return (
     <div>
       <section>
@@ -356,10 +357,10 @@ function People({ sum, run, busy }) {
             <div className="invite-box">
               <div>코드 <b className="code">{made.code}</b></div>
               <div className="small">가입 링크: <span className="code">{link}</span></div>
-              <button className="ghost small" onClick={() => { navigator.clipboard.writeText(`${sum.url}에서 가입해 주세요.\n가입 링크: ${link}\n초대 코드: ${made.code}`); }}>📋 안내 문구 복사</button>
+              <button className="ghost small" onClick={() => { navigator.clipboard.writeText(`${base}에서 가입해 주세요.\n가입 링크: ${link}\n초대 코드: ${made.code}`); }}>📋 안내 문구 복사</button>
             </div>
           )}
-          <p className="hint">초대 코드는 한 번만 쓸 수 있어요. 고객은 코드로 가입한 뒤 요청을 보내요.</p>
+          <p className="hint">초대 코드는 한 번만 쓸 수 있어요. 고객은 코드로 가입한 뒤 요청을 보내요.{sum.mode === 'local' && /127\.0\.0\.1|localhost/.test(base) ? ' ⚠️ 지금 주소는 이 PC에서만 열려요. 고객에게 보내려면 ⚙️ 서버 연결에서 🌐 인터넷 공개를 켜세요.' : ''}</p>
         </div>
       </section>
       <section>
@@ -390,6 +391,127 @@ function People({ sum, run, busy }) {
 }
 
 function Server({ sum, run, busy, onSaved }) {
+  const [mode, setMode] = useState(sum?.mode || 'local');
+  useEffect(() => { if (sum?.mode) setMode(sum.mode); }, [sum?.mode]);
+  async function switchMode(m) {
+    setMode(m);
+    await api.settings.set({ portalMode: m });
+    await onSaved();
+  }
+  return (
+    <div>
+      <div className="seg-mini" style={{ margin: '4px 0 10px' }}>
+        <button className={mode === 'local' ? 'on' : ''} onClick={() => switchMode('local')}>▶ 이 PC에서 실행 (바로 시작)</button>
+        <button className={mode === 'remote' ? 'on' : ''} onClick={() => switchMode('remote')}>🖥️ 다른 서버에 연결</button>
+      </div>
+      {mode === 'local' ? <LocalHost run={run} busy={busy} onSaved={onSaved} /> : <RemoteServer sum={sum} run={run} busy={busy} onSaved={onSaved} />}
+    </div>
+  );
+}
+
+function LocalHost({ run, busy, onSaved }) {
+  const [h, setH] = useState(null);
+  const [cfg, setCfg] = useState(null);
+  const [tunnelToken, setTunnelToken] = useState('');
+  const [hasTunnelToken, setHasTunnelToken] = useState(false);
+  const [showLogs, setShowLogs] = useState(false);
+  async function load() {
+    setH(await api.portal.status());
+    const s = await api.settings.get();
+    setCfg(s.settings);
+    setHasTunnelToken((s.fields.find((f) => f.name === 'MYCO_TUNNEL_TOKEN')?.source || 'none') !== 'none');
+  }
+  useEffect(() => {
+    load();
+    const off = api.on('portal-host', (x) => setH(x));
+    return off;
+  }, []);
+  if (!h || !cfg) return <p className="muted">불러오는 중...</p>;
+  const save = async (patch, restart) => {
+    await api.settings.set(patch);
+    setCfg({ ...cfg, ...patch });
+    if (restart && h.running) await api.portal.restart();
+    await onSaved();
+  };
+  const copy = (t) => navigator.clipboard.writeText(t);
+  return (
+    <div>
+      <section>
+        <h3>▶ 이 PC에서 고객 포털 실행</h3>
+        <div className="card">
+          <div className="spread">
+            <div>
+              <b>{h.running ? '🟢 켜져 있어요' : '⚪ 꺼져 있어요'}</b>
+              {h.running && <span className="small muted"> · Node.js {h.node} · {new Date(h.startedAt).toLocaleTimeString('ko-KR')}부터</span>}
+            </div>
+            {h.running ? (
+              <div className="row" style={{ gap: 6 }}>
+                <button className="ghost" disabled={!!busy || !!h.busy} onClick={() => run('ph', async () => { await api.portal.restart(); await onSaved(); })}>🔄 다시 켜기</button>
+                <button className="ghost" disabled={!!busy || !!h.busy} onClick={() => run('ph', async () => { await api.portal.stop(); await onSaved(); })}>⏹ 끄기</button>
+              </div>
+            ) : (
+              <button disabled={!!busy || !!h.busy} onClick={() => run('ph', async () => { await api.portal.start(); await onSaved(); })}>{h.busy ? '⏳ ' + h.busy : '▶ 켜기'}</button>
+            )}
+          </div>
+          {h.busy && h.running && <div className="hint">⏳ {h.busy}</div>}
+          {h.error && <div className="hint warn-text">⚠️ {h.error}</div>}
+          {!h.running && <p className="hint">Docker나 서버 설치 없이 프로그램이 직접 켜요. 처음 한 번은 Node.js(약 30MB)를 자동으로 받아요.</p>}
+          {h.running && (
+            <div className="url-list small">
+              <div><span className="muted">이 PC</span> <span className="code">{h.localUrl}</span> <button className="link" onClick={() => api.portal.open()}>브라우저로 열기</button></div>
+              {h.lanUrls.map((u) => <div key={u}><span className="muted">같은 와이파이</span> <span className="code">{u}</span> <button className="link" onClick={() => copy(u)}>복사</button></div>)}
+              {h.publicUrl && <div><span className="muted">🌐 인터넷</span> <b className="code">{h.publicUrl}</b> <button className="link" onClick={() => copy(h.publicUrl)}>복사</button></div>}
+            </div>
+          )}
+          <div className="row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+            <label className="switch"><input type="checkbox" checked={cfg.portalAutoStart !== false} onChange={(e) => save({ portalAutoStart: e.target.checked })} /><span>프로그램을 켜면 자동으로 켜기</span></label>
+            <label className="small">포트 <input style={{ width: 80 }} type="number" defaultValue={cfg.portalPort || 8080} onBlur={(e) => Number(e.target.value) !== cfg.portalPort && save({ portalPort: Number(e.target.value) }, true)} /></label>
+            <label className="small" style={{ flex: 1 }}>포털 이름 <input defaultValue={cfg.portalName || ''} placeholder="예: 효진 소프트 고객 포털" onBlur={(e) => e.target.value !== (cfg.portalName || '') && save({ portalName: e.target.value }, true)} /></label>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <h3>🌐 인터넷에 공개 (어디서든 접속)</h3>
+        <div className="card">
+          <div className="seg-mini">
+            {[['off', '끄기 (이 PC·같은 와이파이만)'], ['quick', '⚡ 임시 주소 (계정 없이)'], ['token', '🔒 내 도메인 (고정 주소)']].map(([k, label]) => (
+              <button key={k} className={cfg.portalTunnel === k ? 'on' : ''} onClick={() => run('tunnel', () => save({ portalTunnel: k }, true))}>{label}</button>
+            ))}
+          </div>
+          {cfg.portalTunnel === 'quick' && <p className="hint">Cloudflare가 <code>https://○○○.trycloudflare.com</code> 임시 주소를 만들어 줘요. 공유기 포트를 열지 않아도 되고 집 IP도 숨겨져요. <b>켤 때마다 주소가 바뀌니</b> 시연·테스트용으로 쓰고, 실제 고객용은 내 도메인을 추천해요.</p>}
+          {cfg.portalTunnel === 'token' && (
+            <div style={{ marginTop: 8 }}>
+              <label className="small">고정 주소</label>
+              <input defaultValue={cfg.portalPublicUrl || ''} placeholder="https://portal.내도메인.com" onBlur={(e) => e.target.value !== (cfg.portalPublicUrl || '') && save({ portalPublicUrl: e.target.value })} />
+              <label className="small" style={{ marginTop: 6, display: 'block' }}>터널 토큰 {hasTunnelToken && <span className="muted">(저장됨)</span>}</label>
+              <div className="row" style={{ gap: 6 }}>
+                <input type="password" style={{ flex: 1 }} value={tunnelToken} placeholder={hasTunnelToken ? '••••••••' : 'Cloudflare Zero Trust → Networks → Tunnels → 토큰'} onChange={(e) => setTunnelToken(e.target.value)} />
+                <button className="ghost" disabled={!tunnelToken.trim()} onClick={() => run('tt', async () => { await api.settings.saveValue('MYCO_TUNNEL_TOKEN', tunnelToken.trim()); setTunnelToken(''); setHasTunnelToken(true); if (h.running) await api.portal.restart(); })}>저장</button>
+              </div>
+              <p className="hint">Cloudflare에서 터널을 만들 때 Public Hostname의 서비스를 <code>http://localhost:{cfg.portalPort || 8080}</code>로 지정하세요. 토큰은 암호화해서 저장해요.</p>
+            </div>
+          )}
+          {h.tunnelRunning && <div className="small" style={{ marginTop: 6 }}>🟢 공개 중 {h.publicUrl && <b className="code">{h.publicUrl}</b>}</div>}
+          {cfg.portalTunnel !== 'off' && <p className="hint warn-text">⚠️ 공개하면 누구나 주소로 들어올 수 있어요. 가입은 초대 코드로만 되고, 로그인 시도 횟수 제한·파일 검사가 켜져 있어요. 이 PC가 꺼지면 포털도 꺼져요.</p>}
+        </div>
+      </section>
+
+      <section>
+        <h3>📦 나중에 서버로 옮기기</h3>
+        <div className="card small">
+          <p style={{ marginTop: 0 }}>고객·요청·파일은 모두 이 폴더에 있어요. 미니 PC나 클라우드로 옮길 때 이 폴더를 서버의 <code>data</code> 폴더로 복사하면 그대로 이어져요.</p>
+          <div className="code">{h.dataDir}</div>
+          <p className="muted">서버 설치 파일은 위의 「🖥️ 다른 서버에 연결」에서 만들 수 있어요. 같은 관리자 토큰이 들어가요.</p>
+          <button className="link" onClick={() => setShowLogs(!showLogs)}>{showLogs ? '기록 숨기기' : '실행 기록 보기'}</button>
+          {showLogs && <pre className="logbox">{[...h.logs, ...h.tunnelLogs.map((l) => '[tunnel] ' + l)].join('\n') || '(기록 없음)'}</pre>}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function RemoteServer({ sum, run, busy, onSaved }) {
   const [url, setUrl] = useState(sum?.url || '');
   const [token, setToken] = useState('');
   const [hasToken, setHasToken] = useState(false);

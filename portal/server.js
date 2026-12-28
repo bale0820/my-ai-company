@@ -93,7 +93,9 @@ setInterval(() => { const t = now(); for (const [k, b] of buckets) if (t > b.res
 // ── 앱 ────────────────────────────────────────────────────────────
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', process.env.TRUST_PROXY === 'false' ? false : 1); // Cloudflare Tunnel 뒤의 실제 IP
+// Cloudflare Tunnel 뒤의 실제 IP. loopback = 같은 컴퓨터의 cloudflared만 믿음 (프로그램 내장 실행 시)
+const TP = process.env.TRUST_PROXY;
+app.set('trust proxy', TP === 'false' ? false : TP === 'loopback' ? 'loopback' : 1);
 
 app.use((req, res, next) => {
   res.set({
@@ -474,6 +476,10 @@ daily();
 setInterval(daily, 6 * 60 * 60 * 1000).unref();
 
 const server = app.listen(PORT, () => console.log(`${PORTAL_NAME} — http://0.0.0.0:${PORT} (데이터: ${DATA_DIR})`));
+server.on('error', (err) => {
+  console.error(err.code === 'EADDRINUSE' ? `EADDRINUSE: 포트 ${PORT}을(를) 다른 프로그램이 쓰고 있어요` : `서버를 켜지 못했어요: ${err.message}`);
+  process.exit(1);
+});
 const stop = () => { server.close(() => { db.close(); process.exit(0); }); setTimeout(() => process.exit(0), 5000).unref(); };
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);

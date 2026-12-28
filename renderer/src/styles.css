@@ -655,3 +655,7 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .cust-detail .row input:not([type=checkbox]) { width: auto; }
 .cust-detail textarea { margin-top: 6px; resize: vertical; }
 .cust .spread { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.url-list { display: grid; gap: 4px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: #101317; border: 1px solid #2a2f38; }
+.url-list .muted { display: inline-block; min-width: 84px; }
+.logbox { max-height: 200px; overflow: auto; background: #0b0d10; border: 1px solid #2a2f38; border-radius: 8px; padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
+.modal .seg-mini { flex-wrap: wrap; }

@@ -45,16 +45,22 @@ function init(d) {
 }
 
 // ── 포털 연결 ─────────────────────────────────────────────────────
+function local() {
+  return deps.getSettings().portalMode !== 'remote' && deps.host;
+}
 function cfg() {
   const s = deps.getSettings();
-  return { url: s.portalUrl || '', token: process.env.MYCO_PORTAL_TOKEN || '' };
+  if (local()) return { url: deps.host.localUrl(), token: process.env.MYCO_PORTAL_TOKEN || '', publicUrl: deps.host.shareUrl() };
+  return { url: s.portalUrl || '', token: process.env.MYCO_PORTAL_TOKEN || '', publicUrl: s.portalUrl || '' };
 }
 function configured() {
   const c = cfg();
+  if (local()) return deps.host.status().running && !!c.token;
   return !!(c.url && c.token);
 }
 async function portal(pathname, { method = 'GET', body, raw, headers = {} } = {}) {
   const { url, token } = cfg();
+  if (local() && !deps.host.status().running) throw new Error('고객 포털이 꺼져 있어요. 🤝 고객팀 → ⚙️ 서버 연결에서 ▶ 켜기를 누르세요');
   if (!url || !token) throw new Error('고객 포털 서버 주소와 관리자 토큰을 먼저 설정하세요 (🤝 고객팀 → ⚙️ 서버 연결)');
   const h = { Authorization: `Bearer ${token}`, ...headers };
   let b;
@@ -95,7 +101,7 @@ async function testConnection() {
 function summary() {
   const unread = Object.values(state.items).reduce((s, it) => s + (it.unread || 0), 0);
   const waitingCeo = Object.values(state.items).filter((it) => it.needsCeo).length;
-  return { configured: configured(), url: cfg().url, lastSync: state.lastSync, error: state.error, unread, waitingCeo, running: queue.length };
+  return { configured: configured(), mode: local() ? 'local' : 'remote', url: cfg().url, publicUrl: cfg().publicUrl, lastSync: state.lastSync, error: state.error, unread, waitingCeo, running: queue.length };
 }
 
 // ── 새 소식 가져오기 ──────────────────────────────────────────────

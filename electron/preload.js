@@ -199,6 +199,13 @@ contextBridge.exposeInMainWorld('company', {
       return () => ipcRenderer.removeListener(channel, handler);
     },
   },
+  portal: {
+    status: () => call('ph:status'),
+    start: () => call('ph:start'),
+    stop: () => call('ph:stop'),
+    restart: () => call('ph:restart'),
+    open: () => call('ph:open'),
+  },
   cust: {
     summary: () => call('cust:summary'),
     sync: () => call('cust:sync'),

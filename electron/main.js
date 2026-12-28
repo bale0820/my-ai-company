@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -470,6 +470,15 @@ handle('update:download', () => updater.download());
 
 // 🤝 고객팀 (고객 포털 서버 연결)
 const customers = require('./customers');
+const portalHost = require('./portal-host');
+// 설치된 프로그램에서는 app.asar 밖(app.asar.unpacked)에 있어야 외부 Node가 읽을 수 있다
+const PORTAL_DIR = path.join(__dirname, '..', 'portal').replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+handle('ph:status', () => portalHost.status());
+handle('ph:start', () => portalHost.start());
+handle('ph:stop', () => portalHost.stop());
+handle('ph:restart', () => portalHost.restart());
+// 내 포털 주소만 기본 브라우저로 연다
+handle('ph:open', () => { const h = portalHost.status(); if (h.running) shell.openExternal(h.publicUrl || h.localUrl); return true; });
 const { dialog } = require('electron');
 // HTML → PDF (보이지 않는 창에서 인쇄)
 async function renderPdf(html) {
@@ -629,6 +638,19 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // ▶ 이 PC에서 고객 포털 실행
+  portalHost.init({
+    userDataDir: app.getPath('userData'),
+    companyDir: COMPANY_DIR,
+    portalDir: PORTAL_DIR,
+    getSettings: settings.getSettings,
+    getSecret: (k) => process.env[k] || '',
+    saveSecret: (k, v) => settings.saveValue(k, v),
+    bus: company.bus,
+    download: require('./llama-engine')._download,
+  });
+  let lastRunning = false;
+  company.bus.on('portal-host', (h) => { if (h.running !== lastRunning) { lastRunning = h.running; customers.setUrlChanged(); } });
   // 🤝 고객팀: 고객 포털 서버 연결
   customers.init({
     companyDir: COMPANY_DIR,
@@ -637,7 +659,8 @@ app.whenReady().then(async () => {
     usage: require('./usage'),
     renderPdf,
     bus: company.bus,
-    portalDir: path.join(__dirname, '..', 'portal'),
+    portalDir: PORTAL_DIR,
+    host: portalHost,
     saveSecret: (name, value) => settings.saveValue(name, value),
     notify: (title, body) => {
       company.bus.emit('customer-notice', { title, body });
@@ -682,6 +705,11 @@ app.whenReady().then(async () => {
   syncHotkey();
   syncRemote();
   updater.init({ onStatus: (st) => broadcast('company:update-status', st) });
+  // ▶ 고객 포털 자동 켜기 (이 PC 실행 모드, 고객팀을 쓰기 시작한 경우에만)
+  const ps = settings.getSettings();
+  if (ps.portalMode !== 'remote' && ps.portalAutoStart !== false && process.env.MYCO_PORTAL_TOKEN) {
+    setTimeout(() => portalHost.start().catch(() => {}), 4000);
+  }
 });
 app.on('before-quit', () => {
   company.flushAll(); // 꺼지기 전에 기록 저장
@@ -689,6 +717,7 @@ app.on('before-quit', () => {
   require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
   loops.stopAll();
   game.stop();
+  portalHost.stopAll(); // 고객 포털·터널 끄기
 });
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();

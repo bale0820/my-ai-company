@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.26.0",
+  "version": "0.27.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -23,7 +23,6 @@
       "src/**",
       "renderer/dist/**",
       "portal/**",
-      "!portal/node_modules/**",
       "!portal/data/**",
       "!portal/.env",
       "!portal/test/**",
@@ -47,7 +46,8 @@
     },
     "asarUnpack": [
       "node_modules/@anthropic-ai/claude-agent-sdk-*/**",
-      "node_modules/npm/**"
+      "node_modules/npm/**",
+      "portal/**"
     ],
     "extraResources": [
       {
