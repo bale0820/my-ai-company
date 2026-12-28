@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -8,7 +8,8 @@
     "dev": "concurrently -k -n ui,app \"vite --config renderer/vite.config.js\" \"wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
     "build:ui": "vite build --config renderer/vite.config.js",
     "start": "npm run build:ui && electron .",
-    "dist": "npm run build:ui && electron-builder --win --publish never"
+    "dist": "npm run build:ui && electron-builder --win --publish never",
+    "test": "node test/pr-engine.test.js"
   },
   "author": "bale0820",
   "build": {
@@ -75,6 +76,7 @@
     "@anthropic-ai/sdk": "^1.22.0",
     "@openai/codex-sdk": "^0.180.0",
     "adm-zip": "^0.5.18",
+    "diff": "^10.0.1",
     "dotenv": "^16.4.5",
     "electron-updater": "^6.8.11",
     "express": "^4.21.0",

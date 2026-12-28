@@ -702,3 +702,54 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 /* 탭이 많아지면 한 줄 더 (프로젝트 도구 묶음이 통째로 내려감) */
 .tabs { flex-wrap: wrap !important; overflow: visible !important; row-gap: 6px; }
 .tabs .tab-group { flex: none; }
+
+/* 🔀 PR */
+.prs { display: grid; grid-template-columns: 280px 1fr; gap: 12px; align-items: start; }
+.pr-side { display: flex; flex-direction: column; gap: 6px; }
+.pr-flow { padding: 8px 10px; border-radius: 8px; background: rgba(90,140,255,.08); border: 1px dashed rgba(90,140,255,.35); }
+.pr-row { padding: 9px 10px; border-radius: 8px; border: 1px solid #2a2f38; cursor: pointer; background: #181b21; }
+.pr-row:hover { border-color: #3b4252; }
+.pr-row.on { border-color: #3b82f6; background: #172036; }
+.pr-row b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 170px; }
+.pr-chip { font-size: 11px; padding: 1px 7px; border-radius: 10px; background: #2a2f38; white-space: nowrap; }
+.pr-chip.st-working { background: #3a3215; color: #facc15; }
+.pr-chip.st-open { background: #172554; color: #93c5fd; }
+.pr-chip.st-merged { background: #14341f; color: #86efac; }
+.pr-chip.st-closed { background: #2a2f38; color: #9ca3af; }
+.mini.ok, .pr-gate.ok { color: #86efac; }
+.mini.bad, .pr-gate.bad { color: #fca5a5; }
+.mini.meh, .pr-gate.meh { color: #fcd34d; }
+.mini.run, .pr-gate.run { color: #93c5fd; }
+.pr-detail { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.pr-gates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.pr-gate { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #181b21; border: 1px solid #2a2f38; font-size: 12.5px; }
+.pr-gate.ok { border-color: rgba(60,200,120,.35); }
+.pr-gate.bad { border-color: rgba(255,80,80,.45); }
+.pr-detail button.link, .pr-side button.link, .pr-preview-bar button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.pr-actions { gap: 6px; align-items: center; }
+.merge-btn { background: #15803d; border: 0; color: #fff; padding: 7px 16px; border-radius: 8px; cursor: pointer; font-weight: 600; }
+.merge-btn:disabled { background: #2a2f38; color: #6b7280; cursor: not-allowed; }
+.pr-detail button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
+.pr-detail button.ghost.danger { color: #f87171; }
+.pr-tabs { margin: 4px 0 0 !important; border-bottom: 1px solid #2a2f38; padding-bottom: 6px; }
+.diff-file { border: 1px solid #2a2f38; border-radius: 8px; margin-bottom: 6px; overflow: hidden; }
+.diff-head { display: flex; justify-content: space-between; padding: 7px 10px; background: #181b21; cursor: pointer; font-size: 12.5px; }
+.diff-head code { font-size: 12px; }
+.kind { font-size: 10.5px; padding: 1px 6px; border-radius: 6px; margin-left: 6px; }
+.k-add { background: #14341f; color: #86efac; } .k-mod { background: #172554; color: #93c5fd; } .k-del { background: #3b1515; color: #fca5a5; }
+.d-add { color: #4ade80; } .d-del { color: #f87171; }
+.diff-body { margin: 0; padding: 6px 0; font-size: 12px; line-height: 1.5; overflow-x: auto; background: #0f1115; max-height: 480px; }
+.diff-body > div { padding: 0 10px; white-space: pre; }
+.l-add { background: rgba(34,197,94,.13); color: #bbf7d0; }
+.l-del { background: rgba(239,68,68,.13); color: #fecaca; }
+.l-hunk { color: #60a5fa; background: rgba(59,130,246,.08); }
+.pr-out, .pr-review { white-space: pre-wrap; font-size: 12px; background: #0f1115; padding: 10px; border-radius: 8px; max-height: 420px; overflow: auto; margin: 6px 0 0; }
+.pr-checks { display: flex; flex-direction: column; gap: 6px; }
+.pr-checks summary { cursor: pointer; font-size: 13px; }
+.pr-log { list-style: none; padding: 0; margin: 0; } .pr-log li { padding: 4px 0; border-bottom: 1px solid #22262d; }
+.pr-badge { margin-left: 4px; font-size: 10.5px; padding: 0 5px; border-radius: 8px; background: #172554; color: #93c5fd; cursor: pointer; }
+.pr-preview-bar { padding: 8px 12px; border-radius: 8px; background: rgba(250,204,21,.08); border: 1px solid rgba(250,204,21,.35); margin-bottom: 8px; font-size: 13px; }
+.prs { grid-template-columns: 240px minmax(0, 1fr); }
+.pr-main, .pr-detail, .diff, .diff-file { min-width: 0; }
+.pr-gates { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (max-width: 1100px) { .prs { grid-template-columns: minmax(0, 1fr); } }

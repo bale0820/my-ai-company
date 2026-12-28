@@ -389,6 +389,25 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         <section data-group="work">
+          <h3>🔀 PR 방식 (현업 개발팀처럼)</h3>
+          <div className="card">
+            <label className="switch">
+              <input type="checkbox" checked={settings.prMode !== false} onChange={(e) => patch({ prMode: e.target.checked })} />
+              <span>직원은 PR 작업 폴더에서 일하고, ✅ 합치기를 눌러야 본 프로젝트에 들어가기</span>
+            </label>
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" disabled={settings.prMode === false} checked={settings.prAutoChecks !== false} onChange={(e) => patch({ prAutoChecks: e.target.checked })} />
+              <span>🧪 PR이 올라오면 자동 검사 (비밀값·충돌 표시·test·lint·build)</span>
+            </label>
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" disabled={settings.prMode === false} checked={settings.prAutoReview !== false} onChange={(e) => patch({ prAutoReview: e.target.checked })} />
+              <span>🔁 PR이 올라오면 리뷰어가 자동 리뷰 (위 🔁 짝꿍 리뷰의 리뷰어 · 🥊 교차 검토 설정을 따라요)</span>
+            </label>
+            <p className="hint">끄면 예전처럼 직원이 본 프로젝트를 바로 고쳐요. 🪄 게임 만들기와 Unity 프로젝트는 항상 바로 고쳐요 (Unity는 작업 폴더를 복사하면 Library를 다시 만드느라 오래 걸려서). 같은 직원이 같은 프로젝트에 이어서 말하면 같은 PR에 계속 쌓여요.</p>
+          </div>
+        </section>
+
+        <section data-group="work">
           <h3>☁️ GitHub 동기화 (데스크탑 ↔ 노트북)</h3>
           <div className="card">
             <label className="switch">

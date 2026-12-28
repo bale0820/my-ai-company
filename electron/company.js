@@ -15,6 +15,7 @@ const codemap = require('./codemap');
 const usage = require('./usage');
 const { runInProject } = require('./work');
 const failover = require('../src/failover');
+const prs = require('./pr');
 
 const bus = new EventEmitter();
 let DIR = null; // 문서/MyAICompany
@@ -229,7 +230,11 @@ function createProject(rawName) {
 }
 function findProject(name) {
   const dir = path.join(PROJECTS_DIR, String(name || ''));
-  if (!name || path.dirname(dir) !== PROJECTS_DIR || !fs.existsSync(dir)) throw new Error('없는 프로젝트예요');
+  if (!name || path.dirname(dir) !== PROJECTS_DIR || !fs.existsSync(dir)) {
+    const branch = prs.byBranchName(name); // "쇼핑몰#PR3" → 🔀 PR 작업 폴더
+    if (branch) return branch;
+    throw new Error('없는 프로젝트예요');
+  }
   return { name, path: dir };
 }
 
@@ -455,6 +460,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
+- 🔀 PR 방식(기본 켜짐): 프로젝트에서 직원에게 일을 시키면 PR이 생기고 직원은 따로 만든 작업 폴더에서 일함. 본 프로젝트는 CEO가 🔀 PR 탭에서 ✅ 합치기를 눌러야 바뀜. PR마다 📄 변경 보기(diff), 🧪 자동 검사(비밀값·충돌 표시·npm test/lint/build), 🔁 리뷰어 판정, 🔄 최신으로 맞추기(본 프로젝트 변경 가져오기, 충돌은 <<<<<<< 표시), 🛠️ 수정 요청(같은 PR에서 이어서), ▶ PR 미리보기. 같은 직원이 같은 프로젝트에 이어서 말하면 같은 PR에 쌓임. 작업 보드 카드는 PR을 합치면 완료. Unity·🪄 게임 만들기는 바로 고침. ⚙️ 설정 → 🛠️ 작업 방식에서 끌 수 있음
 - ☁️ GitHub 동기화(프로젝트 고른 뒤 ☁️ GitHub 탭): 데스크탑↔노트북 이어서 작업. ☁️ 올리기(처음엔 비공개 저장소 자동 생성) / ⬇️ 받기 / ⚠️ 충돌 시 이 PC 것·GitHub 것 중 고르기(반대쪽은 backup 브랜치·🕰️ 기록에 보관) / 왼쪽 아래 📥 GitHub에서 가져오기. node_modules·Unity Library·.env·100MB 넘는 파일은 안 올라감. 대화 기록·지식 창고는 PC마다 따로. 토큰은 ⚙️ 설정 → 🔑 API 키의 「☁️ GitHub 동기화 토큰」
 - 🩺 자가 진단(상단 🩺 버튼): Claude·GPT 연결, 한도 휴식, 사내 AI, 저장 공간·메모리, 기록 파일 손상, 결재 대기, 업데이트, 폰 리모컨, 음성, Unity를 한 번에 점검하고 고치기 버튼 제공. 켜고 10초 뒤 자동 점검
 - 🔔 작업 완료 알림(설정): 프로젝트 작업이 끝나면 목소리로 알리고, 창이 안 보이면 Windows 알림
@@ -588,10 +594,10 @@ async function reask(agentId) {
 // ── 프로젝트에서 일하기 (+ 자동 짝꿍 리뷰) ─────────────────────────
 // autoApprove: 🪄 게임 만들기처럼 파일을 많이 쓰는 작업에서 프로젝트 안 파일 쓰기(Write/Edit)와 GPT 계획은 자동 승인
 // (명령 실행 Bash는 그대로 CEO 결재. 작업 전후 🕰️ 저장 지점이 있어서 되돌릴 수 있다)
-async function work(agentId, projectName, message, { taskId, autoApprove = false, extraSystem: extra = '' } = {}) {
+async function work(agentId, projectName, message, { taskId, autoApprove = false, extraSystem: extra = '', direct = false } = {}) {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
-  const project = findProject(projectName);
+  let project = findProject(projectName);
   const key = histKey(agentId, projectName);
   if (running.has(key)) throw new Error('이미 이 프로젝트에서 작업 중이에요');
   checkBudget(agent);
@@ -602,8 +608,29 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
   setRunning(key, abortController);
   let result = null;
   const short = String(message).replace(/\s+/g, ' ').slice(0, 60);
-  // 🕰️ 작업 전 저장 지점: 지금까지의 상태(내가 직접 고친 것 포함)를 남긴다
-  await versions.snapshot(project, `📸 작업 전 · ${agent.name}: ${short}`).catch(() => null);
+  // 🔀 PR 방식: 본 프로젝트 대신 PR 작업 폴더에서 일한다 (같은 직원이 이어서 말하면 같은 PR에 계속)
+  // 🪄 게임 만들기(autoApprove)·Unity 프로젝트·설정에서 끈 경우는 예전처럼 본 프로젝트에서 바로
+  let prRec = null;
+  let sessKey = key;
+  if (!direct && !autoApprove && getSettings().prMode !== false && prs.eligible(projectName)) {
+    try {
+      prRec = prs.active(agentId, projectName);
+      const fresh = !prRec;
+      if (fresh) prRec = await prs.start(projectName, { agentId, title: short, taskId });
+      else prs.setStatus(prRec.id, 'working');
+      project = prs.branchProject(prRec);
+      sessKey = `${key}#pr-${prRec.id}`;
+      pushLog(key, { role: 'note', content: fresh
+        ? `🔀 PR #${prRec.n} 「${prRec.title}」을 만들었어요. 따로 만든 작업 폴더에서 일하고, 본 프로젝트는 ✅ 합치기 전까지 그대로예요.`
+        : `🔀 PR #${prRec.n}에 이어서 작업해요.` }, ctx);
+    } catch (err) {
+      setRunning(key, null);
+      throw err;
+    }
+  } else {
+    // 🕰️ 작업 전 저장 지점: 지금까지의 상태(내가 직접 고친 것 포함)를 남긴다
+    await versions.snapshot(project, `📸 작업 전 · ${agent.name}: ${short}`).catch(() => null);
+  }
   try {
     // 🗺️ 코드 지도: 파일을 하나씩 찾아 읽는 대신 지도를 먼저 보게 해서 토큰을 줄인다
     let mapBlock = '';
@@ -619,8 +646,8 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
       project,
       message: t.model === agent.model ? message : `(원래 담당 모델이 사용 한도에 걸려서 네가 이어받았다. 폴더의 현재 상태를 먼저 확인하고, 이미 된 부분은 건너뛰고 남은 부분을 이어서 해줘.)\n\n${message}`,
       extraSystem: [extra, mapBlock].filter(Boolean).join('\n\n'),
-      previewTool: previewInspector && canPreview(project.path) ? () => previewInspector(projectName) : null,
-      sessionId: t.model === agent.model ? sessions[key] : undefined,
+      previewTool: previewInspector && canPreview(project.path) ? () => previewInspector(project.name) : null,
+      sessionId: t.model === agent.model ? sessions[sessKey] : undefined,
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
       requestApproval: (req) => {
@@ -641,16 +668,16 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
     });
     result = fo.result;
     if (fo.switched) result.sessionId = undefined; // 다른 회사 세션은 원래 직원 대화에 섞지 않는다
-    if (result.sessionId) { sessions[key] = result.sessionId; saveSessions(); }
+    if (result.sessionId) { sessions[sessKey] = result.sessionId; saveSessions(); }
     const rec = usage.record({ agentId, model: result.model, provider: result.provider, usage: result.usage, costUsd: result.costUsd || undefined });
     const entry = pushLog(key, { role: 'assistant', content: result.text || '(작업 완료)', meta: metaLine(result.provider, result.model, result.usage, rec) }, ctx);
-    return { entry, changedFiles: result.changedFiles || [], ok: true };
+    return { entry, changedFiles: result.changedFiles || [], ok: true, prId: prRec?.id || null };
   } catch (err) {
     const entry = pushLog(key, { role: 'assistant', content: '⚠️ ' + (abortController.signal.aborted ? '작업을 중지했어요' : err.message) }, ctx);
-    return { entry, changedFiles: [], ok: false };
+    return { entry, changedFiles: [], ok: false, prId: prRec?.id || null };
   } finally {
-    // 🕰️ 작업 후 저장 지점: 바뀐 파일이 있으면 남기고, 🕰️ 기록 탭에서 되돌릴 수 있게 한다
-    try {
+    // 🕰️ 작업 후 저장 지점: 바뀐 파일이 있으면 남기고, 🕰️ 기록 탭에서 되돌릴 수 있게 한다 (PR은 합칠 때 남김)
+    if (!prRec) try {
       const snap = await versions.snapshot(project, `✅ ${agent.name}: ${short}`);
       if (snap) {
         pushLog(key, { role: 'note', content: `🕰️ 저장 지점을 만들었어요 (파일 ${snap.files.length}개 변경). 결과가 이상하면 🕰️ 기록 탭에서 작업 전으로 되돌릴 수 있어요.` }, ctx);
@@ -660,9 +687,18 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
     setRunning(key, null);
     // 🔔 작업 완료 알림 (화면: 소리, 창이 안 보이면 Windows 알림)
     bus.emit('work-done', { agentId, agentName: agent.name, projectName, ok: !!result, model: result?.model, summary: String(result?.text || '').replace(/\s+/g, ' ').slice(0, 120), changed: (result?.changedFiles || []).length });
-    // 짝꿍 리뷰: 설정이 켜져 있고 파일이 바뀌었으면 리뷰어가 자동으로 검토
     const s = getSettings();
-    if (result && s.autoReview && (result.changedFiles || []).length) {
+    // 🔀 PR: 바뀐 파일을 세고 "검토 대기"로 → 🧪 자동 검사 + 🔁 리뷰 (뒤에서)
+    if (prRec) {
+      const after = await prs.afterWork(prRec.id).catch(() => null);
+      if (after?.files?.length) {
+        pushLog(key, { role: 'note', content: `🔀 PR #${after.n} 검토 대기 · 바뀐 파일 ${after.files.length}개. 🔀 PR 탭에서 변경 내용을 보고 ✅ 합치기를 눌러야 본 프로젝트에 들어가요.` }, ctx);
+        if (s.prAutoChecks !== false) prs.runChecks(prRec.id).catch(() => {});
+        if (result && s.prAutoReview !== false) reviewPR(prRec.id).catch(() => {});
+      }
+    }
+    // 짝꿍 리뷰: 설정이 켜져 있고 파일이 바뀌었으면 리뷰어가 자동으로 검토
+    if (!prRec && result && s.autoReview && (result.changedFiles || []).length) {
       const reviewerId = s.reviewerId || 'qa';
       if (reviewerId !== agentId && findAgent(reviewerId)) {
         await review(reviewerId, agentId, projectName, result.changedFiles, result.model).catch(() => {});
@@ -689,13 +725,13 @@ function crossReviewer(reviewer, workerModel) {
 }
 
 // 짝꿍 리뷰: 리뷰어가 바뀐 파일을 "읽기만" 하고 검토 의견을 남긴다 (결과는 작업한 직원의 대화에 표시)
-async function review(reviewerId, workerId, projectName, files, workerModel = null) {
+async function review(reviewerId, workerId, projectName, files, workerModel = null, opts = {}) {
   const reviewer = findAgent(reviewerId);
   const worker = findAgent(workerId);
   if (!reviewer || !worker) throw new Error('없는 직원입니다');
-  const project = findProject(projectName);
+  const project = opts.project || findProject(projectName);
   const key = histKey(workerId, projectName);
-  const reviewKey = histKey(reviewerId, projectName) + '#review';
+  const reviewKey = histKey(reviewerId, project.name) + '#review';
   if (running.has(reviewKey)) throw new Error('이미 리뷰 중이에요');
   checkBudget(reviewer);
   const ctx = { agentId: workerId, projectName };
@@ -710,8 +746,9 @@ async function review(reviewerId, workerId, projectName, files, workerModel = nu
       project,
       readOnly: true,
       message:
-        `${worker.name}이(가) 방금 아래 파일을 만들거나 고쳤어. 파일을 읽고 코드 리뷰를 해줘.\n` +
-        files.map((f) => `- ${f}`).join('\n') +
+        (opts.diff
+          ? `${worker.name}이(가) 올린 ${opts.title || 'PR'}을 리뷰해줘. 아래는 바뀐 부분(diff)이야. 필요하면 폴더의 파일을 직접 열어 앞뒤 코드를 확인해.\n\n${opts.diff}\n`
+          : `${worker.name}이(가) 방금 아래 파일을 만들거나 고쳤어. 파일을 읽고 코드 리뷰를 해줘.\n` + files.map((f) => `- ${f}`).join('\n')) +
         `\n\n형식:\n✅ 좋은 점 (1~2개)\n⚠️ 문제 (버그, 엣지 케이스, 보안) — 파일명:줄 근거와 함께\n💡 제안 (우선순위 순)\n마지막 줄: "판정: 통과" 또는 "판정: 수정 필요"`,
       extraSystem: '지금은 코드 리뷰어 역할이다. 파일은 읽기만 하고 절대 수정하지 않는다. 짧고 구체적으로.' + (getSettings().codeMap !== false ? '\n\n' + (() => { try { return codemap.promptBlock(project).block; } catch { return ''; } })() : ''),
       onEvent: (ev) => ev.kind === 'activity' && pushLog(key, { role: 'activity', content: `🔁 ${ev.text}` }, ctx),
@@ -723,6 +760,33 @@ async function review(reviewerId, workerId, projectName, files, workerModel = nu
     return pushLog(key, { role: 'review', reviewer: reviewer.name, content: '⚠️ 리뷰 실패: ' + err.message }, ctx);
   } finally {
     setRunning(reviewKey, null);
+  }
+}
+
+// 🔀 PR 리뷰: 리뷰어가 diff를 보고 판정 → PR에 기록 (작업자 본인은 리뷰어가 될 수 없다)
+async function reviewPR(prId, reviewerId) {
+  const p = prs.get(prId);
+  const s = getSettings();
+  const worker = findAgent(p.agentId);
+  if (!worker) throw new Error('PR을 만든 직원이 없어요');
+  let rid = reviewerId || s.reviewerId || 'qa';
+  if (rid === worker.id || !findAgent(rid)) {
+    const alt = agents.find((a) => a.id !== worker.id && a.departmentId === 'qa') || agents.find((a) => a.id !== worker.id && a.departmentId === 'dev') || agents.find((a) => a.id !== worker.id);
+    if (!alt) throw new Error('리뷰할 다른 직원이 없어요');
+    rid = alt.id;
+  }
+  const reviewer = findAgent(rid);
+  prs.setReview(prId, { state: 'running', reviewer: reviewer.name });
+  try {
+    const { text: diffTxt, files } = await prs.diffText(prId);
+    const entry = await review(rid, worker.id, p.project, files, null, { project: prs.branchProject(prs._raw(prId)), diff: diffTxt, title: `PR #${p.n} 「${p.title}」` });
+    const content = String(entry?.content || '');
+    const state = content.startsWith('⚠️ 리뷰 실패') ? 'error' : /판정\s*[:：]\s*통과/.test(content) ? 'pass' : /판정\s*[:：]\s*수정\s*필요/.test(content) ? 'changes' : 'comment';
+    prs.setReview(prId, { state, reviewer: reviewer.name, text: content.slice(0, 8000), meta: entry?.meta || '' });
+    return prs.get(prId);
+  } catch (err) {
+    prs.setReview(prId, { state: 'error', reviewer: reviewer.name, text: '⚠️ ' + err.message });
+    throw err;
   }
 }
 
@@ -857,6 +921,7 @@ async function runTask(id) {
     task.status = r.ok ? 'review' : 'todo';
     task.result = String(r.entry?.content || '').slice(0, 1000);
     task.changedFiles = r.changedFiles;
+    if (r.prId) task.prId = r.prId;
     task.finishedAt = Date.now();
     return task;
   } catch (err) {
@@ -958,7 +1023,7 @@ module.exports = {
   bus, init, flushAll,
   listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
   listProjects, createProject, findProject,
-  getHistory, clearHistory, chat, reask, work, versions, codemap, setPreviewInspector, reviewProjectSecurity, review, stop, busyKeys,
+  getHistory, clearHistory, chat, reask, work, reviewPR, prs, versions, codemap, setPreviewInspector, reviewProjectSecurity, review, stop, busyKeys,
   listApprovals, respondApproval,
   listTasks, createTask, updateTask, removeTask, runTask,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,

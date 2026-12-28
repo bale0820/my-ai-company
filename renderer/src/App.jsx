@@ -14,6 +14,7 @@ import Customers from './Customers.jsx';
 import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import ProjectSync, { CloneModal } from './ProjectSync.jsx';
+import ProjectPRs from './ProjectPRs.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
 import EnhanceButton from './PromptEnhancer.jsx';
@@ -50,8 +51,10 @@ export default function App() {
   const [monthCost, setMonthCost] = useState(null);
   const [tab, setTab] = useState('office'); // office | board | meeting | loops | game | market | (프로젝트) run | history | map
   // 프로젝트를 닫으면 프로젝트 도구 탭(미리보기·기록·지도)에서 사무실로
+  useEffect(() => { setPrPreview(null); }, [project?.name]);
+  useEffect(() => { api.pr.counts().then(setPrCounts).catch(() => {}); }, []);
   useEffect(() => { api.sync.summary().then((r) => setSyncInfo(r.projects || {})).catch(() => {}); }, []);
-  useEffect(() => { if (!project && ['run', 'history', 'map', 'sync'].includes(tab)) setTab('office'); }, [project, tab]);
+  useEffect(() => { if (!project && ['run', 'history', 'map', 'sync', 'pr'].includes(tab)) setTab('office'); }, [project, tab]);
   const [modal, setModal] = useState(null); // settings | usage | hire
   const [hireDept, setHireDept] = useState(null);
   const [showGlossary, setShowGlossary] = useState(false);
@@ -71,6 +74,8 @@ export default function App() {
   const agentsRef = useRef([]);
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
+  const [prCounts, setPrCounts] = useState({}); // 🔀 프로젝트별 열린 PR 수
+  const [prPreview, setPrPreview] = useState(null); // ▶ PR 작업 폴더 미리보기 ("이름#PR3")
   const [syncInfo, setSyncInfo] = useState({}); // ☁️ 프로젝트별 GitHub 연결 상태
   const [cust, setCust] = useState(null); // 🤝 고객팀 요약 (안 읽은 수, CEO 승인 대기)
   const sendRef = useRef(null);
@@ -137,6 +142,7 @@ export default function App() {
       }),
       api.on('failover', (d) => flash(d.text)),
       api.on('sync-notice', (d) => flash(d.text)),
+      api.on('pr-changed', () => api.pr.counts().then(setPrCounts).catch(() => {})),
       api.on('sync-changed', () => api.sync.summary().then((r) => setSyncInfo(r.projects || {})).catch(() => {})),
       api.on('customers-changed', (s) => setCust(s)),
       api.on('customer-notice', (d) => flash(`${d.title}${d.body ? ` — ${d.body}` : ''}`)),
@@ -392,6 +398,7 @@ export default function App() {
             {projects.map((p) => (
               <li key={p.path} title={p.path} className={project?.name === p.name ? 'selected' : ''} onClick={() => current && open(current, p)}>
                 📂 {p.name}
+                {prCounts[p.name] > 0 && <span className="pr-badge" title={`열린 PR ${prCounts[p.name]}개`} onClick={(e) => { e.stopPropagation(); if (current) open(current, p); setTab('pr'); }}>🔀{prCounts[p.name]}</span>}
                 {syncInfo[p.name]?.conflict ? <span className="sync-badge bad" title="GitHub 충돌: ☁️ GitHub 탭에서 해결">⚠️</span>
                   : syncInfo[p.name]?.remoteNewer ? <span className="sync-badge" title="다른 PC에서 올린 새 변경이 있어요" onClick={(e) => { e.stopPropagation(); if (current) open(current, p); setTab('sync'); }}>⬇️</span>
                   : syncInfo[p.name] ? <span className="sync-badge dim" title={`GitHub 연결됨: ${syncInfo[p.name].owner}/${syncInfo[p.name].repo}`}>☁️</span> : null}
@@ -427,7 +434,8 @@ export default function App() {
             {/* 프로젝트 도구: 왼쪽에서 프로젝트를 골랐을 때만 */}
             {project && (
               <span className="tab-group" title={`📁 ${project.name}`}>
-                <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
+                <button className={tab === 'pr' ? 'on' : ''} onClick={() => setTab('pr')}>🔀 PR{prCounts[project.name] ? ` ${prCounts[project.name]}` : ''}</button>
+                <button className={tab === 'run' ? 'on' : ''} onClick={() => { setPrPreview(null); setTab('run'); }}>▶ 미리보기</button>
                 <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
                 <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
                 <button className={tab === 'sync' ? 'on' : ''} onClick={() => setTab('sync')}>☁️ GitHub{syncInfo[project.name]?.remoteNewer ? ' ⬇️' : ''}</button>
@@ -493,9 +501,12 @@ export default function App() {
             if (a && p) open(a, p);
           }} />}
 
+          {tab === 'pr' && project && <ProjectPRs project={project} agents={agents} flash={flash} onPreview={(name) => { setPrPreview(name); setTab('run'); setAutoRun(true); }} />}
+          {tab === 'run' && prPreview && <div className="pr-preview-bar">🔀 <b>{prPreview.replace(/^.*#/, '')}</b> 작업 폴더를 미리보는 중 (아직 합치기 전) <button className="link" onClick={() => setPrPreview(null)}>본 프로젝트 보기</button> <button className="link" onClick={() => setTab('pr')}>PR로 돌아가기</button></div>}
           {tab === 'run' && (
             <ProjectRun
-              project={project}
+              key={prPreview || project?.name}
+              project={prPreview ? { name: prPreview } : project}
               agents={agents}
               currentAgent={current}
               autoStart={autoRun}

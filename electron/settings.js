@@ -107,6 +107,9 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  prMode: true, // 🔀 직원은 PR 작업 폴더에서 일하고, ✅ 합치기 전까지 본 프로젝트는 그대로
+  prAutoChecks: true, // 🔀 PR이 올라오면 🧪 자동 검사
+  prAutoReview: true, // 🔀 PR이 올라오면 🔁 리뷰어가 리뷰
   syncRemindOnQuit: true, // ☁️ 끌 때 GitHub에 안 올린 변경이 있으면 물어보기
   syncAutoCheck: true, // ☁️ 다른 PC에서 올린 새 변경이 있는지 10분마다 확인
   portalMode: 'local', // 🤝 고객 포털: local(이 PC에서 프로그램이 직접 실행) | remote(다른 서버에 연결)
@@ -165,6 +168,9 @@ function setSettings(patch) {
   next.portalUrl = String(next.portalUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
   if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
   next.customerAutoTriage = next.customerAutoTriage !== false;
+  next.prMode = next.prMode !== false;
+  next.prAutoChecks = next.prAutoChecks !== false;
+  next.prAutoReview = next.prAutoReview !== false;
   next.syncRemindOnQuit = next.syncRemindOnQuit !== false;
   next.syncAutoCheck = next.syncAutoCheck !== false;
   next.portalMode = next.portalMode === 'remote' ? 'remote' : 'local';

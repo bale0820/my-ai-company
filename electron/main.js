@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -545,6 +545,34 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
 
 
+// 🔀 작업 브랜치 + PR
+const prs = require('./pr');
+handle('pr:list', ({ projectName } = {}) => prs.list(projectName));
+handle('pr:counts', () => prs.openCounts());
+handle('pr:get', ({ id }) => prs.get(id));
+handle('pr:diff', ({ id }) => prs.diff(id));
+handle('pr:checks', ({ id }) => prs.runChecks(id));
+handle('pr:review', ({ id, reviewerId }) => company.reviewPR(id, reviewerId));
+handle('pr:update', ({ id }) => prs.updateFromMain(id));
+const stopPrPreview = async (id) => { const p = prs.get(id); try { await market.stop('p:' + p.branchName); } catch {} };
+handle('pr:close', async ({ id }) => { await stopPrPreview(id); return prs.close(id); });
+handle('pr:merge', async ({ id, force }) => {
+  await stopPrPreview(id);
+  const r = await prs.merge(id, { force: !!force });
+  if (r.ok) {
+    company.bus.emit('versions-changed', { projectName: prs.get(id).project });
+    if (r.taskId) { try { company.updateTask(r.taskId, { status: 'done' }); } catch {} }
+  }
+  return r;
+});
+// 🛠️ 직원에게 고치게 하기: 같은 PR 작업 폴더에서 이어서 작업
+handle('pr:fix', ({ id, message }) => {
+  const p = prs.get(id);
+  if (!p.agentId) throw new Error('PR을 만든 직원이 없어요');
+  company.work(p.agentId, p.project, String(message || '').slice(0, 20000)).catch(() => {});
+  return true;
+});
+
 // ☁️ GitHub 동기화 (데스크탑 ↔ 노트북)
 const gitsync = require('./gitsync');
 handle('sync:summary', () => gitsync.summary());
@@ -644,6 +672,18 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // 🔀 PR
+  market.setProjectResolver((name) => prs.byBranchName(name)?.path || null);
+  prs.init({
+    companyDir: COMPANY_DIR,
+    projectsDir: () => company.projectsDir(),
+    versions: company.versions,
+    bus: company.bus,
+    getSettings: settings.getSettings,
+    secretRules: require('./secscan').SECRET_RULES,
+    npmRunner: () => require('./runtimes').npmRunner(),
+    buildEnv: (extra) => require('./runtimes').buildEnv(extra),
+  });
   // ☁️ GitHub 동기화
   gitsync.init({
     companyDir: COMPANY_DIR,

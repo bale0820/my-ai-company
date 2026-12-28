@@ -106,9 +106,15 @@ const appDir = (id) => {
   const name = isProject(id) ? String(id).slice(2) : String(id);
   const dir = path.join(base, path.basename(name));
   if (path.dirname(dir) !== base || !path.basename(name)) throw new Error('잘못된 앱');
-  if (isProject(id) && !fs.existsSync(dir)) throw new Error('없는 프로젝트예요');
+  if (isProject(id) && !fs.existsSync(dir)) {
+    const alt = projectResolver && projectResolver(name); // 🔀 "이름#PR3" → PR 작업 폴더
+    if (alt) return alt;
+    throw new Error('없는 프로젝트예요');
+  }
   return dir;
 };
+let projectResolver = null;
+function setProjectResolver(fn) { projectResolver = fn; }
 const metaFile = (dir) => path.join(dir, '.myco-app.json');
 
 function readJsonSafe(file) {
@@ -668,6 +674,7 @@ function getLogs(id) {
 }
 
 module.exports = {
+  setProjectResolver,
   bus, init, CATEGORIES, search, install, listApps, appInfo, remove, copyToProject, saveReview, saveGuide, detect,
   start, stop, stopAll, getLogs, terminalCommand,
   releases, downloadRelease, resolveInApp,

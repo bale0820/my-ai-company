@@ -173,4 +173,25 @@ function removeHistory(projectName) {
   fs.rmSync(gitdirOf(projectName), { recursive: true, force: true });
 }
 
-module.exports = { init, snapshot, list, changes, pending, restore, removeHistory, gitdirOf };
+// 🔀 PR용: 마지막 저장 지점, 그 시점의 파일 목록(경로 → oid)과 내용
+async function head(projectName) {
+  return headOid(gitdirOf(projectName));
+}
+async function treeAt(projectName, sha) {
+  const map = new Map();
+  if (!sha) return map;
+  const gitdir = gitdirOf(projectName);
+  await git.walk({ fs, gitdir, trees: [git.TREE({ ref: sha })], map: async (p, [e]) => { if (p !== '.' && e && (await e.type()) === 'blob') map.set(p, await e.oid()); } });
+  return map;
+}
+async function readAt(projectName, sha, filepath) {
+  if (!sha) return null;
+  try {
+    const { blob } = await git.readBlob({ fs, gitdir: gitdirOf(projectName), oid: sha, filepath });
+    return Buffer.from(blob);
+  } catch {
+    return null;
+  }
+}
+
+module.exports = { init, snapshot, list, changes, pending, restore, removeHistory, gitdirOf, head, treeAt, readAt, skipped, SKIP_DIRS };
