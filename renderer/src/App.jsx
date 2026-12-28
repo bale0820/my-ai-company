@@ -15,6 +15,7 @@ import History from './History.jsx';
 import CodeMap from './CodeMap.jsx';
 import ProjectSync, { CloneModal } from './ProjectSync.jsx';
 import ProjectPRs from './ProjectPRs.jsx';
+import AutoPilot from './AutoPilot.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
 import EnhanceButton from './PromptEnhancer.jsx';
@@ -53,6 +54,12 @@ export default function App() {
   // 프로젝트를 닫으면 프로젝트 도구 탭(미리보기·기록·지도)에서 사무실로
   useEffect(() => { setPrPreview(null); }, [project?.name]);
   useEffect(() => { api.pr.counts().then(setPrCounts).catch(() => {}); }, []);
+  useEffect(() => {
+    const check = () => api.autopilot.list().then((l) => setApRunning(l.some((r) => ['running', 'pausing', 'planning'].includes(r.status)))).catch(() => {});
+    check();
+    const offs = [api.on('autopilot-changed', check), api.on('autopilot-report', (d) => flash(`${d.title} — ${d.text}`))];
+    return () => offs.forEach((o) => o());
+  }, []);
   useEffect(() => { api.sync.summary().then((r) => setSyncInfo(r.projects || {})).catch(() => {}); }, []);
   useEffect(() => { if (!project && ['run', 'history', 'map', 'sync', 'pr'].includes(tab)) setTab('office'); }, [project, tab]);
   const [modal, setModal] = useState(null); // settings | usage | hire
@@ -74,6 +81,7 @@ export default function App() {
   const agentsRef = useRef([]);
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
+  const [apRunning, setApRunning] = useState(false); // 🤖 자율 모드 진행 중 표시
   const [prCounts, setPrCounts] = useState({}); // 🔀 프로젝트별 열린 PR 수
   const [prPreview, setPrPreview] = useState(null); // ▶ PR 작업 폴더 미리보기 ("이름#PR3")
   const [syncInfo, setSyncInfo] = useState({}); // ☁️ 프로젝트별 GitHub 연결 상태
@@ -430,6 +438,7 @@ export default function App() {
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'loops' ? 'on' : ''} onClick={() => setTab('loops')}>⏰ 예약</button>
             <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>🎮 게임</button>
+            <button className={tab === 'auto' ? 'on' : ''} onClick={() => setTab('auto')}>🤖 자율{apRunning ? ' ●' : ''}</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {/* 프로젝트 도구: 왼쪽에서 프로젝트를 골랐을 때만 */}
             {project && (
@@ -529,6 +538,7 @@ export default function App() {
           {tab === 'loops' && <Loops agents={agents} projects={projects} flash={flash} />}
           {tab === 'game' && <GameStudio flash={flash} agents={agents} />}
 
+          {tab === 'auto' && <AutoPilot projects={projects} project={project} agents={agents} flash={flash} onOpenPR={(name) => { const p = projects.find((x) => x.name === name); if (p && current) open(current, p); setTab('pr'); }} />}
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
 
           {tab === 'meeting' && <MeetingRoom departments={departments} agents={agents} projects={projects} onSentToBoard={() => { setTab('board'); flash('📋 작업 보드에 추가했어요'); }} />}

@@ -194,6 +194,16 @@ contextBridge.exposeInMainWorld('company', {
       return () => ipcRenderer.removeListener(channel, handler);
     },
   },
+  autopilot: {
+    list: () => call('ap:list'),
+    plan: (opts) => call('ap:plan', opts),
+    edit: (id, tasks) => call('ap:edit', { id, tasks }),
+    limits: (id, lim) => call('ap:limits', { id, ...lim }),
+    start: (id) => call('ap:start', { id }),
+    pause: (id) => call('ap:pause', { id }),
+    stop: (id) => call('ap:stop', { id }),
+    remove: (id) => call('ap:remove', { id }),
+  },
   pr: {
     list: (projectName) => call('pr:list', { projectName }),
     counts: () => call('pr:counts'),

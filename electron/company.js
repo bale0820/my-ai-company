@@ -460,6 +460,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
+- 🤖 자율 모드(상단 🤖 자율 탭): 목표·예산·시간을 주면 기획 담당이 작업 카드로 나누고(시작 전 고칠 수 있음), 카드마다 담당 직원이 처리 → 🧪 검사 실패 시 같은 직원이 최대 2번 고침 → 끝나면 🔁 전체 리뷰 → (선택) 통과 시 ✅ 자동 합치기. 목표 하나가 PR 하나. 파일 쓰기와 안전한 명령(npm test/build/install 등)만 자동 허락, 나머지는 막거나 물어봄. 💰 예산·⏱️ 시간 넘으면 지금 작업을 멈춤. ⏸ 일시정지 · ⏹ 멈추기 · ▶ 한도 바꿔서 이어하기. 도는 동안 PC가 잠들지 않음. 끝나면 알림
 - 🔀 PR 방식(기본 켜짐): 프로젝트에서 직원에게 일을 시키면 PR이 생기고 직원은 따로 만든 작업 폴더에서 일함. 본 프로젝트는 CEO가 🔀 PR 탭에서 ✅ 합치기를 눌러야 바뀜. PR마다 📄 변경 보기(diff), 🧪 자동 검사(비밀값·충돌 표시·npm test/lint/build), 🔁 리뷰어 판정, 🔄 최신으로 맞추기(본 프로젝트 변경 가져오기, 충돌은 <<<<<<< 표시), 🛠️ 수정 요청(같은 PR에서 이어서), ▶ PR 미리보기. 같은 직원이 같은 프로젝트에 이어서 말하면 같은 PR에 쌓임. 작업 보드 카드는 PR을 합치면 완료. Unity·🪄 게임 만들기는 바로 고침. ⚙️ 설정 → 🛠️ 작업 방식에서 끌 수 있음
 - ☁️ GitHub 동기화(프로젝트 고른 뒤 ☁️ GitHub 탭): 데스크탑↔노트북 이어서 작업. ☁️ 올리기(처음엔 비공개 저장소 자동 생성) / ⬇️ 받기 / ⚠️ 충돌 시 이 PC 것·GitHub 것 중 고르기(반대쪽은 backup 브랜치·🕰️ 기록에 보관) / 왼쪽 아래 📥 GitHub에서 가져오기. node_modules·Unity Library·.env·100MB 넘는 파일은 안 올라감. 대화 기록·지식 창고는 PC마다 따로. 토큰은 ⚙️ 설정 → 🔑 API 키의 「☁️ GitHub 동기화 토큰」
 - 🩺 자가 진단(상단 🩺 버튼): Claude·GPT 연결, 한도 휴식, 사내 AI, 저장 공간·메모리, 기록 파일 손상, 결재 대기, 업데이트, 폰 리모컨, 음성, Unity를 한 번에 점검하고 고치기 버튼 제공. 켜고 10초 뒤 자동 점검
@@ -594,7 +595,8 @@ async function reask(agentId) {
 // ── 프로젝트에서 일하기 (+ 자동 짝꿍 리뷰) ─────────────────────────
 // autoApprove: 🪄 게임 만들기처럼 파일을 많이 쓰는 작업에서 프로젝트 안 파일 쓰기(Write/Edit)와 GPT 계획은 자동 승인
 // (명령 실행 Bash는 그대로 CEO 결재. 작업 전후 🕰️ 저장 지점이 있어서 되돌릴 수 있다)
-async function work(agentId, projectName, message, { taskId, autoApprove = false, extraSystem: extra = '', direct = false } = {}) {
+// prId: 이 PR 작업 폴더에서 (🤖 자율 모드는 목표 하나를 PR 하나에) · policy(req) → 'allow' | 'deny' | 'ask' · noAutoPost: 끝난 뒤 자동 검사·리뷰 생략
+async function work(agentId, projectName, message, { taskId, autoApprove = false, extraSystem: extra = '', direct = false, prId = null, policy = null, noAutoPost = false } = {}) {
   const agent = findAgent(agentId);
   if (!agent) throw new Error('없는 직원입니다');
   let project = findProject(projectName);
@@ -612,9 +614,9 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
   // 🪄 게임 만들기(autoApprove)·Unity 프로젝트·설정에서 끈 경우는 예전처럼 본 프로젝트에서 바로
   let prRec = null;
   let sessKey = key;
-  if (!direct && !autoApprove && getSettings().prMode !== false && prs.eligible(projectName)) {
+  if (prId || (!direct && !autoApprove && getSettings().prMode !== false && prs.eligible(projectName))) {
     try {
-      prRec = prs.active(agentId, projectName);
+      prRec = prId ? prs.get(prId) : prs.active(agentId, projectName);
       const fresh = !prRec;
       if (fresh) prRec = await prs.start(projectName, { agentId, title: short, taskId });
       else prs.setStatus(prRec.id, 'working');
@@ -651,6 +653,17 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
       abortController,
       onEvent: (ev) => pushLog(key, ev.kind === 'activity' ? { role: 'activity', content: ev.text } : { role: 'note', content: ev.text }, ctx),
       requestApproval: (req) => {
+        if (policy) {
+          const d = policy(req);
+          if (d === 'allow') {
+            pushLog(key, { role: 'activity', content: `🤖 자동 승인: ${req.title}` }, ctx);
+            return Promise.resolve({ approved: true });
+          }
+          if (d === 'deny') {
+            pushLog(key, { role: 'activity', content: `🤖 자율 모드에서 막음: ${req.title}` }, ctx);
+            return Promise.resolve({ approved: false, reason: '자율 모드에서는 이 작업을 할 수 없어요. 다른 방법을 쓰거나, 안 되면 건너뛰고 보고에 적어줘' });
+          }
+        }
         if (autoApprove && ['Write', 'Edit', 'MultiEdit', 'Plan'].includes(req.toolName)) {
           pushLog(key, { role: 'activity', content: `✅ 자동 승인: ${req.title}` }, ctx);
           return Promise.resolve({ approved: true });
@@ -691,7 +704,7 @@ async function work(agentId, projectName, message, { taskId, autoApprove = false
     // 🔀 PR: 바뀐 파일을 세고 "검토 대기"로 → 🧪 자동 검사 + 🔁 리뷰 (뒤에서)
     if (prRec) {
       const after = await prs.afterWork(prRec.id).catch(() => null);
-      if (after?.files?.length) {
+      if (after?.files?.length && !noAutoPost) {
         pushLog(key, { role: 'note', content: `🔀 PR #${after.n} 검토 대기 · 바뀐 파일 ${after.files.length}개. 🔀 PR 탭에서 변경 내용을 보고 ✅ 합치기를 눌러야 본 프로젝트에 들어가요.` }, ctx);
         if (s.prAutoChecks !== false) prs.runChecks(prRec.id).catch(() => {});
         if (result && s.prAutoReview !== false) reviewPR(prRec.id).catch(() => {});
@@ -899,6 +912,8 @@ function updateTask(id, patch) {
     if (patch.assigneeId && !findAgent(patch.assigneeId)) throw new Error('없는 직원입니다');
     task.assigneeId = patch.assigneeId || null;
   }
+  if (patch.result !== undefined) task.result = String(patch.result).slice(0, 1000);
+  if (patch.prId !== undefined) task.prId = patch.prId || null;
   tasksChanged();
   return task;
 }
@@ -908,7 +923,7 @@ function removeTask(id) {
   return true;
 }
 // ▶ 실행: 담당 직원이 그 프로젝트에서 작업을 수행 → 끝나면 "검토"로 이동
-async function runTask(id) {
+async function runTask(id, opts = {}) {
   const task = tasks.find((x) => x.id === id);
   if (!task) throw new Error('없는 작업이에요');
   if (!task.assigneeId) throw new Error('담당자를 먼저 정하세요');
@@ -917,7 +932,7 @@ async function runTask(id) {
   tasksChanged();
   const prompt = `[작업 보드 #${task.id}] ${task.title}` + (task.desc ? `\n\n${task.desc}` : '') + `\n\n이 작업을 수행하고, 끝나면 무엇을 했는지 3줄로 보고해줘.`;
   try {
-    const r = await work(task.assigneeId, task.project, prompt, { taskId: task.id });
+    const r = await work(task.assigneeId, task.project, prompt, { taskId: task.id, ...opts });
     task.status = r.ok ? 'review' : 'todo';
     task.result = String(r.entry?.content || '').slice(0, 1000);
     task.changedFiles = r.changedFiles;
@@ -1025,7 +1040,7 @@ module.exports = {
   listProjects, createProject, findProject,
   getHistory, clearHistory, chat, reask, work, reviewPR, prs, versions, codemap, setPreviewInspector, reviewProjectSecurity, review, stop, busyKeys,
   listApprovals, respondApproval,
-  listTasks, createTask, updateTask, removeTask, runTask,
+  listTasks, createTask, updateTask, removeTask, runTask, ask, findAgent, getTask: (id) => tasks.find((x) => x.id === id) || null,
   meeting, listMeetings, meetingToTasks, reviewFolder, guideFolder,
   projectsDir: () => PROJECTS_DIR,
   usageSummary, models: () => allModels(),

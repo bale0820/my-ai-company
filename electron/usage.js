@@ -86,4 +86,9 @@ function summary() {
   };
 }
 
-module.exports = { init, record, monthApiSpend, summary, isApi };
+// 🤖 자율 모드 예산: 이 시각 이후 쓴 비용 (API 실제 + 계정 방식 예상)
+function spendSince(ts) {
+  return entries.filter((e) => e.t >= ts).reduce((s, e) => s + (e.costUsd || 0), 0);
+}
+
+module.exports = { init, record, monthApiSpend, summary, isApi, spendSince };

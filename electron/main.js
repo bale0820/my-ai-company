@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -545,6 +545,17 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
 
 
+// 🤖 자율 모드
+const autopilot = require('./autopilot');
+handle('ap:list', () => autopilot.list());
+handle('ap:plan', (opts) => autopilot.plan(opts || {}));
+handle('ap:edit', ({ id, tasks }) => autopilot.editPlan(id, tasks));
+handle('ap:limits', ({ id, ...lim }) => autopilot.setLimits(id, lim));
+handle('ap:start', ({ id }) => autopilot.start(id));
+handle('ap:pause', ({ id }) => autopilot.pause(id));
+handle('ap:stop', ({ id }) => autopilot.stop(id));
+handle('ap:remove', ({ id }) => autopilot.remove(id));
+
 // 🔀 작업 브랜치 + PR
 const prs = require('./pr');
 handle('pr:list', ({ projectName } = {}) => prs.list(projectName));
@@ -672,6 +683,15 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // 🤖 자율 모드 (도는 동안 PC가 잠들지 않게)
+  autopilot.init({ companyDir: COMPANY_DIR, company, prs, usage: require('./usage'), versions: company.versions, bus: company.bus, getSettings: settings.getSettings, getDepartments: require('../src/agents').getDepartments });
+  let apBlocker = null;
+  company.bus.on('autopilot-power', ({ on }) => {
+    const { powerSaveBlocker } = require('electron');
+    if (on && apBlocker === null) apBlocker = powerSaveBlocker.start('prevent-app-suspension');
+    if (!on && apBlocker !== null) { try { powerSaveBlocker.stop(apBlocker); } catch {} apBlocker = null; }
+  });
+  company.bus.on('autopilot-report', (d) => notifyIfAway(d.title, d.text));
   // 🔀 PR
   market.setProjectResolver((name) => prs.byBranchName(name)?.path || null);
   prs.init({
