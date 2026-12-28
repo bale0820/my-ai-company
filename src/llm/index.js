@@ -98,7 +98,7 @@ const providers = {
     return require('./codex').chat({ model, system, messages, useApiKey: false });
   },
 
-  // 🏠 사내 AI (내장 엔진 / Ollama / 다른 PC): 토큰 비용 0원
+  // 🏠 사내 AI (내장 엔진 / 다른 PC): 토큰 비용 0원
   async local({ model, system, messages, maxTokens }) {
     return require('../../electron/local-ai').chat({ tag: String(model).replace(/^local:/, ''), system, messages, maxTokens });
   },

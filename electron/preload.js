@@ -69,13 +69,10 @@ contextBridge.exposeInMainWorld('company', {
   },
   local: {
     status: () => call('local:status'),
-    start: () => call('local:start'),
-    install: () => call('local:install'),
     pull: (model) => call('local:pull', { model }),
     cancelPull: (model) => call('local:cancelPull', { model }),
     remove: (model) => call('local:remove', { model }),
     share: (on) => call('local:share', { on }),
-    installEngine: () => call('local:installEngine'),
     logs: () => call('local:logs'),
     vcredist: () => call('local:vcredist'),
   },
@@ -93,7 +90,6 @@ contextBridge.exposeInMainWorld('company', {
   },
   maker: {
     list: () => call('maker:list'),
-    genres: () => call('maker:genres'),
     create: (spec) => call('maker:create', spec),
     plan: (id, image) => call('maker:plan', { id, image }),
     interview: (id, image) => call('maker:interview', { id, image }),
@@ -184,7 +180,6 @@ contextBridge.exposeInMainWorld('company', {
     downloadRelease: (fullName, asset, hint) => call('market:downloadRelease', { fullName, asset, hint }),
     launch: (id, file) => call('market:launch', { id, file }),
     installTool: (toolId) => call('market:installTool', { toolId }),
-    runtimes: () => call('market:runtimes'),
     stop: (id) => call('market:stop', { id }),
     logs: (id) => call('market:logs', { id }),
     toProject: (id) => call('market:toProject', { id }),
@@ -234,7 +229,6 @@ contextBridge.exposeInMainWorld('company', {
   },
   diag: {
     run: () => call('diag:run'),
-    last: () => call('diag:last'),
     fix: (id) => call('diag:fix', { id }),
     ask: () => call('diag:ask'),
   },

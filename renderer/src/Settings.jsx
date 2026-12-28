@@ -16,6 +16,19 @@ const GPT_AUTH_OPTIONS = [
   { value: 'apikey', label: 'API 키', desc: '쓴 만큼 종량제 과금' },
 ];
 
+// 설정을 묶음별로 나눠 보여 준다 (한 화면에 다 펼치면 너무 길어서)
+// 고객 포털 토큰은 🤝 고객팀 → ⚙️ 서버 연결에서 관리
+const HIDDEN_FIELDS = ['MYCO_PORTAL_TOKEN', 'MYCO_TUNNEL_TOKEN'];
+
+const GROUPS = [
+  ['ai', '🔌 AI 연결'],
+  ['local', '🏠 사내 AI · 음성'],
+  ['work', '🛠️ 작업 방식'],
+  ['phone', '📱 폰 리모컨'],
+  ['keys', '🔑 API 키'],
+  ['app', '🔄 업데이트'],
+];
+
 export default function Settings({ onClose, onChanged, agents = [], focus = '' }) {
   const [data, setData] = useState(null);
   const [drafts, setDrafts] = useState({});
@@ -29,13 +42,16 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
     load();
   }, []);
   // 🩺 자가 진단에서 "고치기"로 열었으면 해당 칸으로 스크롤
+  const [group, setGroup] = useState('ai');
   const focused = React.useRef(false);
   useEffect(() => {
     if (!data || !focus || focused.current) return;
     focused.current = true;
     setTimeout(() => {
       const h = [...document.querySelectorAll('.modal h3')].find((el) => el.textContent.includes(focus));
-      if (h) { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); h.closest('section')?.classList.add('flash-focus'); }
+      const sec = h?.closest('section');
+      if (sec?.dataset.group) setGroup(sec.dataset.group);
+      setTimeout(() => { if (h) { h.scrollIntoView({ behavior: 'smooth', block: 'start' }); sec?.classList.add('flash-focus'); } }, 30);
     }, 50);
   }, [data, focus]);
 
@@ -177,9 +193,15 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
           <h2>⚙️ 설정</h2>
           <button className="ghost" onClick={onClose}>✕</button>
         </div>
+        <div className="set-tabs">
+          {GROUPS.map(([id, label]) => (
+            <button key={id} className={group === id ? 'on' : ''} onClick={() => { setGroup(id); document.querySelector('.modal')?.scrollTo(0, 0); }}>{label}</button>
+          ))}
+        </div>
+        <div className="set-body" data-show={group}>
 
         {/* 1. Claude 계정 */}
-        <section>
+        <section data-group="ai">
           <h3>Claude 계정</h3>
           <div className="card">
             {!claude.available ? (
@@ -212,7 +234,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* 2. 연결 방식 */}
-        <section>
+        <section data-group="ai">
           <h3>Claude 연결 방식</h3>
           <div className="seg">
             {AUTH_OPTIONS.map((o) => (
@@ -229,7 +251,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* 업데이트 */}
-        <section>
+        <section data-group="app">
           <h3>🔄 업데이트</h3>
           <div className="card">
             {upd && (
@@ -263,7 +285,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* GPT */}
-        <section>
+        <section data-group="ai">
           <h3>🤖 GPT 직원 (ChatGPT 계정)</h3>
           <div className="card">
             {!gpt.engine ? (
@@ -319,17 +341,17 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* 짝꿍 리뷰 */}
-        <section>
+        <section data-group="local">
           <h3>🏠 사내 AI (내 PC · 무료)</h3>
           <LocalAI settings={settings} patch={patch} flash={flash} />
         </section>
 
-        <section>
+        <section data-group="local">
           <h3>🎙️ 음성 비서</h3>
           <VoiceSettings settings={settings} patch={patch} flash={flash} />
         </section>
 
-        <section>
+        <section data-group="work">
           <h3>🔁 짝꿍 리뷰</h3>
           <div className="card">
             <label className="switch">
@@ -350,7 +372,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
           </div>
         </section>
 
-        <section>
+        <section data-group="ai">
           <h3>🔁 한도 자동 전환</h3>
           <div className="card">
             <div className="row">
@@ -366,7 +388,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
           </div>
         </section>
 
-        <section>
+        <section data-group="work">
           <h3>🔔 작업 완료 알림</h3>
           <div className="card">
             <label className="switch">
@@ -381,7 +403,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* 폰 리모컨 */}
-        <section>
+        <section data-group="phone">
           <h3>📱 폰 리모컨</h3>
           <div className="card">
             <label className="switch">
@@ -413,12 +435,12 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
         </section>
 
         {/* 3. API 키 / 환경변수 */}
-        <section>
+        <section data-group="keys">
           <div className="section-head">
             <h3>API 키 · 환경변수</h3>
             <button className="ghost small" onClick={reloadEnv}>PC 환경변수 다시 불러오기</button>
           </div>
-          {fields.map((f) => (
+          {fields.filter((f) => !HIDDEN_FIELDS.includes(f.name)).map((f) => (
             <div key={f.name} className="card field">
               <div className="field-top">
                 <div>
@@ -447,6 +469,7 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
           </p>
         </section>
 
+        </div>
         {msg && <div className="toast">{msg}</div>}
       </div>
     </div>

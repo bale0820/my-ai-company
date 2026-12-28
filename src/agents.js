@@ -49,11 +49,11 @@ function setDepartments(list) {
         departmentId: dept.id,
         // 회사(Claude/GPT)는 모델 이름으로 정해진다
         get provider() {
-          return providerOf(m.model || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5');
+          return providerOf(m.model || 'claude-sonnet-5-5');
         },
         // getter: 설정 화면에서 모델을 바꾸면 재시작 없이 바로 반영
         get model() {
-          return m.model || process.env.CLAUDE_MODEL || 'claude-sonnet-5-5';
+          return m.model || 'claude-sonnet-5-5';
         },
         system: buildSystemPrompt(dept, m),
       });

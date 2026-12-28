@@ -51,7 +51,6 @@ button, input { font: inherit; }
 .desk .role { color: #8b8f98; font-size: 12px; }
 .desk .status { margin-top: 8px; font-size: 11px; color: #6ee7b7; }
 .desk .status.working { color: #fbbf24; }
-.desk.hire { border-style: dashed; color: #5d616a; font-size: 24px; cursor: default; }
 
 .chat { background: #181b20; border-left: 1px solid #2a2e36; }
 .messages { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
@@ -211,13 +210,12 @@ button, input { font: inherit; }
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; align-items: center; }
 .tabs button { background: transparent; border: 1px solid transparent; color: #8b8f98; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
 .tabs button.on { background: #22262d; border-color: #333842; color: #fff; }
-.tabs .hire-btn { margin-left: auto; background: #172036; border-color: #1e3a8a; color: #bfdbfe; }
+.hire-btn { background: #172036; border: 1px solid #1e3a8a; color: #bfdbfe; padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 13px; }
+.hire-btn:hover { background: #1e2a4a; }
 .global-toast { position: fixed; top: 60px; left: 50%; transform: translateX(-50%); background: #3b82f6; color: #fff; padding: 8px 16px; border-radius: 8px; z-index: 20; font-size: 13px; }
 
 .desk { position: relative; }
 div.desk { cursor: pointer; }
-.desk.hire { display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; background: transparent; }
-.desk.hire:hover { border-color: #3b82f6; color: #93c5fd; }
 .fire-btn { position: absolute; top: 4px; right: 6px; background: none; border: 0; color: #5d616a; cursor: pointer; font-size: 11px; }
 .fire-btn:hover { color: #f87171; }
 .confirm { position: absolute; inset: 0; background: rgba(20,22,26,.95); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 12px; }
@@ -377,9 +375,6 @@ div.desk { cursor: pointer; }
 .model-row > span:first-child { flex: 1; }
 .modal button.link.danger, button.link.danger { color: #f87171; }
 .msg { position: relative; }
-.pin-btn { position: absolute; top: 2px; right: 4px; background: transparent; border: 0; cursor: pointer; opacity: 0; font-size: 13px; }
-.msg:hover .pin-btn { opacity: .75; }
-.pin-btn:hover { opacity: 1 !important; }
 .kb-add { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .kb-add textarea, .kb-search { width: 100%; box-sizing: border-box; background: #0f1114; color: inherit; border: 1px solid #333842; border-radius: 6px; padding: 8px; font: inherit; font-size: 13px; }
 .kb-search { margin-top: 10px; }
@@ -659,3 +654,24 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .url-list .muted { display: inline-block; min-width: 84px; }
 .logbox { max-height: 200px; overflow: auto; background: #0b0d10; border: 1px solid #2a2f38; border-radius: 8px; padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-all; }
 .modal .seg-mini { flex-wrap: wrap; }
+
+/* v0.28 정리: 상단 도구 모음 · 탭 · 사무실 */
+.topbar .toolbar { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+.topbar .toolbar > button { margin-left: 0 !important; }
+.tabs { scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs .tab-group { display: inline-flex; gap: 4px; margin-left: 8px; padding-left: 8px; border-left: 1px solid #333842; }
+.office-bar { display: flex; align-items: center; justify-content: space-between; margin: -4px 0 10px; }
+.dept-hire { margin-left: 8px; background: transparent; border: 1px dashed #3a3f4a; color: #8b8f98; border-radius: 6px; width: 22px; height: 22px; line-height: 18px; padding: 0; cursor: pointer; font-size: 13px; }
+.dept-hire:hover { border-color: #3b82f6; color: #93c5fd; }
+/* ⚙️ 설정 묶음 탭 */
+.set-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 12px; position: sticky; top: -1px; z-index: 2; background: #1c1f25; padding: 6px 0 8px; border-bottom: 1px solid #2a2e36; }
+.set-tabs button { background: transparent; border: 1px solid #333842; color: #b9bdc6; padding: 5px 11px; border-radius: 999px; cursor: pointer; font-size: 12.5px; }
+.set-tabs button.on { background: #172036; border-color: #3b82f6; color: #fff; }
+.set-body section { display: none; }
+.set-body[data-show="ai"] section[data-group="ai"],
+.set-body[data-show="local"] section[data-group="local"],
+.set-body[data-show="work"] section[data-group="work"],
+.set-body[data-show="phone"] section[data-group="phone"],
+.set-body[data-show="keys"] section[data-group="keys"],
+.set-body[data-show="app"] section[data-group="app"] { display: block; }

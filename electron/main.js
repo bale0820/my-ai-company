@@ -153,7 +153,6 @@ handle('maker:listFiles', ({ id, projectName }) => maker.listFiles(id, projectNa
 handle('maker:readFile', ({ id, projectName, rel }) => maker.readFile(id, projectName, rel));
 handle('maker:writeFile', ({ id, projectName, rel, text }) => maker.writeFile(id, projectName, rel, text));
 handle('maker:list', () => maker.list());
-handle('maker:genres', () => maker.GENRES);
 handle('maker:create', (spec) => maker.create(spec));
 handle('maker:plan', ({ id, image }) => maker.plan(id, image || null));
 handle('maker:interview', ({ id, image }) => maker.interview(id, image || null));
@@ -323,26 +322,19 @@ handle('gpt:status', async () => {
 handle('gpt:login', () => codexEngine.login());
 handle('gpt:logout', () => codexEngine.logout());
 
-// 🏠 사내 AI (Ollama) · 📚 지식 창고
+// 🏠 사내 AI (내장 엔진·다른 PC) · 📚 지식 창고
 const localAi = require('./local-ai');
 const knowledge = require('./knowledge');
 handle('local:status', () => localAi.status());
-handle('local:start', () => localAi.start());
 handle('local:pull', ({ model }) => localAi.pull(model));
 handle('local:cancelPull', ({ model }) => localAi.cancelPull(model));
 handle('local:remove', ({ model }) => localAi.remove(model));
 handle('local:share', ({ on }) => localAi.share(on));
-handle('local:installEngine', () => localAi.installEngine());
 handle('local:logs', () => localAi.engineLogs());
 // 내장 엔진에 필요한 Visual C++ 런타임 설치 (보이는 창에서 winget 실행)
 handle('local:vcredist', () => {
   if (process.platform !== 'win32') return { opened: false };
   require('child_process').spawn('cmd.exe', ['/c', 'start', '"Visual C++ 런타임 설치"', 'cmd', '/k', 'winget install --id Microsoft.VCRedist.2015+.x64 -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 다시 시도하세요.'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
-  return { opened: true };
-});
-handle('local:install', () => {
-  if (process.platform !== 'win32') return { opened: false, url: 'https://ollama.com/download' };
-  require('child_process').spawn('cmd.exe', ['/c', 'start', '"사내 AI 엔진(Ollama) 설치"', 'cmd', '/k', 'winget install --id Ollama.Ollama -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 My AI Company에서 [다시 확인]을 누르세요.'], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
   return { opened: true };
 });
 handle('knowledge:list', ({ query } = {}) => knowledge.list(query));
@@ -402,7 +394,6 @@ handle('market:installTool', ({ toolId }) => {
   require('child_process').spawn('cmd.exe', ['/c', 'start', `"${t.label} 설치"`, 'cmd', '/k', `winget install --id ${t.winget} -e --accept-package-agreements && echo. && echo 설치가 끝났어요. 이 창을 닫고 My AI Company에서 [다시 확인]을 누르세요.`], { detached: true, stdio: 'ignore', windowsVerbatimArguments: true }).unref();
   return { opened: true };
 });
-handle('market:runtimes', () => runtimes.status());
 handle('market:stop', ({ id }) => market.stop(id));
 handle('market:logs', ({ id }) => market.getLogs(id));
 handle('market:toProject', ({ id }) => {
@@ -556,7 +547,6 @@ handle('cust:configChanged', () => { customers.setUrlChanged(); return customers
 // 🩺 자가 진단
 const diagnose = require('./diagnose');
 handle('diag:run', () => diagnose.run());
-handle('diag:last', () => diagnose.last());
 handle('diag:fix', ({ id }) => diagnose.fix(id));
 handle('diag:ask', async () => {
   const rep = diagnose.last() || (await diagnose.run());

@@ -47,7 +47,9 @@ export default function App() {
   const [departments, setDepartments] = useState([]);
   const [models, setModels] = useState([]);
   const [monthCost, setMonthCost] = useState(null);
-  const [tab, setTab] = useState('office'); // office | board | meeting
+  const [tab, setTab] = useState('office'); // office | board | meeting | loops | game | market | (프로젝트) run | history | map
+  // 프로젝트를 닫으면 프로젝트 도구 탭(미리보기·기록·지도)에서 사무실로
+  useEffect(() => { if (!project && ['run', 'history', 'map'].includes(tab)) setTab('office'); }, [project, tab]);
   const [modal, setModal] = useState(null); // settings | usage | hire
   const [hireDept, setHireDept] = useState(null);
   const [showGlossary, setShowGlossary] = useState(false);
@@ -322,6 +324,7 @@ export default function App() {
         {update?.status === 'downloaded' && (
           <button className="update-btn ready" onClick={() => api.update.install()}>✨ 재시작해서 v{update.latest} 설치</button>
         )}
+        <div className="toolbar">
         <button className="cost-btn" onClick={() => setModal('usage')} title="인건비 현황">
           💰 이번 달 ${(monthCost || 0).toFixed(2)}
         </button>
@@ -333,6 +336,7 @@ export default function App() {
         </button>
         <button className="settings-btn" onClick={() => setModal('knowledge')} title="지식 창고: 직원에게 가르친 내용">📚 지식</button>
         <button className="settings-btn" onClick={() => setModal('settings')}>⚙️ 설정</button>
+        </div>
       </header>
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
       {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
@@ -409,22 +413,32 @@ export default function App() {
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'loops' ? 'on' : ''} onClick={() => setTab('loops')}>⏰ 예약</button>
             <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>🎮 게임</button>
-            <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
-            <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
-            <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
-            {tab === 'office' && (
-              <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
+            {/* 프로젝트 도구: 왼쪽에서 프로젝트를 골랐을 때만 */}
+            {project && (
+              <span className="tab-group" title={`📁 ${project.name}`}>
+                <button className={tab === 'run' ? 'on' : ''} onClick={() => setTab('run')}>▶ 미리보기</button>
+                <button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>🕰️ 기록</button>
+                <button className={tab === 'map' ? 'on' : ''} onClick={() => setTab('map')}>🗺️ 지도</button>
+              </span>
             )}
           </div>
 
+          {tab === 'office' && (
+            <div className="office-bar">
+              <span className="muted small">부서 {departments.length}개 · 직원 {agents.length}명</span>
+              <button className="hire-btn" onClick={() => { setHireDept(null); setModal('hire'); }}>🧑‍💼 직원 채용</button>
+            </div>
+          )}
           {tab === 'office' && (
             <div className="floors">
               {departments.map((d) => (
                 <div key={d.id} className={'dept' + (dept?.id === d.id ? ' active' : '')}>
                   <div className="dept-head">
                     <span className="dept-name">{d.icon} {d.name}</span>
-                    <span className="dept-terms">👥 {d.memberIds.length} · 📖 {d.glossary.length}</span>
+                    <span className="dept-terms">👥 {d.memberIds.length} · 📖 {d.glossary.length}
+                      <button className="dept-hire" title={`${d.name}에 직원 채용`} onClick={() => { setHireDept(d.id); setModal('hire'); }}>＋</button>
+                    </span>
                   </div>
                   <p className="dept-mission">{d.mission}</p>
                   <div className="desks">
@@ -456,7 +470,6 @@ export default function App() {
                           </div>
                         );
                       })}
-                    <button className="desk hire" onClick={() => { setHireDept(d.id); setModal('hire'); }}>＋<div className="role">채용</div></button>
                   </div>
                 </div>
               ))}

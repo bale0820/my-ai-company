@@ -8,7 +8,6 @@ const fs = require('fs');
 const FIELDS = [
   { name: 'ANTHROPIC_API_KEY', label: 'Claude API 키', secret: true },
   { name: 'OPENAI_API_KEY', label: 'GPT API 키', secret: true },
-  { name: 'CLAUDE_MODEL', label: 'Claude 모델', secret: false, placeholder: 'claude-sonnet-5-5' },
   { name: 'MYCO_TUNNEL_TOKEN', label: 'Cloudflare 터널 토큰 (🌐 내 도메인으로 포털 공개)', secret: true, placeholder: 'Cloudflare Zero Trust → Tunnels에서 받은 토큰' },
   { name: 'MYCO_PORTAL_TOKEN', label: '고객 포털 관리자 토큰 (🤝 고객팀)', secret: true, placeholder: '서버 .env의 ADMIN_TOKEN' },
   { name: 'GITHUB_TOKEN', label: 'GitHub 토큰 (자동 업데이트 · 앱 마켓 검색 한도)', secret: true, placeholder: 'github_pat_... (권한 없이 만든 토큰이면 충분)' },
@@ -122,8 +121,7 @@ const DEFAULTS = {
   doneVoice: true, // 🔔 완료를 목소리로 읽기
   remoteEnabled: false, // 폰 리모컨 서버
   remotePort: 4321,
-  localEngine: 'builtin', // 🏠 사내 AI 엔진: builtin(내장) | ollama | remote(다른 PC)
-  ollamaUrl: '', // Ollama 주소 (비우면 이 PC: http://127.0.0.1:11434)
+  localEngine: 'builtin', // 🏠 사내 AI 엔진: builtin(내장) | remote(다른 PC)
   remoteUrl: '', // 다른 PC의 사내 AI 주소 (예: http://192.168.0.10:11435)
   remoteKey: '', // 다른 PC의 공유 키
   localShare: false, // 이 PC의 내장 엔진을 같은 공유기의 다른 PC와 공유
@@ -187,9 +185,8 @@ function setSettings(patch) {
   if (!['', 'base', 'small', 'turbo'].includes(next.voiceModel)) next.voiceModel = '';
   next.voiceName = String(next.voiceName || '').slice(0, 120);
   next.localModel = String(next.localModel || '').trim().slice(0, 80);
-  next.ollamaUrl = String(next.ollamaUrl || '').trim().replace(/\/+$/, '');
-  if (next.ollamaUrl && !/^https?:\/\/[\w.\-]+(:\d+)?$/.test(next.ollamaUrl)) throw new Error('Ollama 주소 형식이 올바르지 않아요 (예: http://127.0.0.1:11434)');
-  if (!['builtin', 'ollama', 'remote'].includes(next.localEngine)) next.localEngine = 'builtin';
+  delete next.ollamaUrl; // Ollama 모드는 v0.28에서 정리 (내장 엔진으로 대체)
+  if (!['builtin', 'remote'].includes(next.localEngine)) next.localEngine = 'builtin';
   next.remoteUrl = String(next.remoteUrl || '').trim().replace(/\/+$/, '');
   if (next.remoteUrl && !/^https?:\/\/[\w.\-]+(:\d+)?$/.test(next.remoteUrl)) throw new Error('다른 PC 주소 형식이 올바르지 않아요 (예: http://192.168.0.10:11435)');
   next.remoteKey = String(next.remoteKey || '').trim().slice(0, 100);

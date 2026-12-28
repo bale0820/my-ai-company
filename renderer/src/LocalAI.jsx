@@ -6,7 +6,6 @@ const api = window.company;
 const ENGINES = [
   { id: 'builtin', label: '🧩 내장 엔진', desc: '추천 · 설치할 것 없음' },
   { id: 'remote', label: '💻 다른 PC', desc: '노트북 → PC 빌려 쓰기' },
-  { id: 'ollama', label: '🦙 Ollama', desc: '이미 설치한 경우' },
 ];
 
 function PullBars({ progress }) {
@@ -46,7 +45,6 @@ export default function LocalAI({ settings, patch, flash }) {
   const [remoteUrl, setRemoteUrl] = useState(settings.remoteUrl || '');
   const [remoteKey, setRemoteKey] = useState(settings.remoteKey || '');
   const [share, setShare] = useState(null);
-  const [ollamaUrl, setOllamaUrl] = useState(settings.ollamaUrl || '');
 
   async function load() {
     setChecking(true);
@@ -187,46 +185,6 @@ export default function LocalAI({ settings, patch, flash }) {
             {st.remote.configured && (st.remote.running ? <span className="ok">✅ 연결됨</span> : <span className="no">✕ {st.remote.error}</span>)}
           </div>
           <p className="hint">원격 모드에서는 지식 창고가 글자 검색만 해요.</p>
-        </>
-      )}
-
-      {/* ── 🦙 Ollama ── */}
-      {engine === 'ollama' && (
-        <>
-          <div className="model-row">
-            <span>Ollama {st.ollama.running ? <span className="ok">● 켜짐 v{st.ollama.version}</span> : st.ollama.installed ? <span className="warn">○ 설치됨 · 꺼짐</span> : <span className="no">✕ 설치 안 됨</span>}</span>
-            {!st.ollama.installed && <button className="link" onClick={() => run(api.local.install, '설치 창을 열었어요. 끝나면 [다시 확인]')}>자동 설치</button>}
-            {st.ollama.installed && !st.ollama.running && <button className="link" onClick={() => run(api.local.start, '켰어요').then(load)}>켜기</button>}
-          </div>
-          {st.ollama.running && (
-            <>
-              <div className="chips">
-                {st.ollama.suggested.map((m) => {
-                  const have = st.ollama.models.some((x) => x.id === m.name || x.id === m.name + ':latest');
-                  return (
-                    <button key={m.name} className={'chip' + (m.name === st.gpu?.recommended ? ' rec' : '')} disabled={have || (progress[m.name] && !progress[m.name].done)} onClick={() => pull(m.name)} title={m.note}>
-                      {have ? '✅' : '⬇️'} {m.name} <span className="muted">{m.size}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="row">
-                <input value={custom} onChange={(e) => setCustom(e.target.value)} placeholder="다른 모델 이름 (예: gemma3:12b)" />
-                <button disabled={!custom.trim()} onClick={() => { pull(custom.trim()); setCustom(''); }}>받기</button>
-              </div>
-              <PullBars progress={progress} />
-              <ModelList models={st.ollama.models} defaultModel={st.defaultModel} onDefault={(id) => run(() => patch({ localModel: id }), `기본 모델: ${id}`).then(load)} onRemove={(id) => run(() => api.local.remove(id), '지웠어요').then(load)} />
-              <div className="model-row">
-                <span>📚 의미 검색 (bge-m3) {st.hasEmbed ? <span className="ok">✅ 있음</span> : <span className="muted">없음</span>}</span>
-                {!st.hasEmbed && <button className="link" onClick={() => pull('bge-m3')}>받기 (1.2GB)</button>}
-              </div>
-            </>
-          )}
-          <div className="row">
-            <span className="prefix">Ollama 주소</span>
-            <input value={ollamaUrl} onChange={(e) => setOllamaUrl(e.target.value)} placeholder="비우면 이 PC (http://127.0.0.1:11434)" />
-            <button onClick={() => run(() => patch({ ollamaUrl }), '저장했어요').then(load)}>저장</button>
-          </div>
         </>
       )}
 
