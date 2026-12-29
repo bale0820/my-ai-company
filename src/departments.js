@@ -42,7 +42,10 @@ const DEFAULT_DEPARTMENTS = [
     name: '개발팀',
     icon: '💻',
     mission: '설계에 맞춰 코드를 작성하고, 서버·API·데이터베이스를 만든다.',
-    members: [{ id: 'dev', name: '김개발', title: '개발팀장', role: '백엔드 개발자 (Node.js/Express)', model: 'claude-sonnet-5-5' }],
+    members: [
+      { id: 'dev', name: '김개발', title: '개발팀장', role: '백엔드 개발자 (Node.js/Express)', model: 'claude-sonnet-5-5' },
+      { id: 'devlocal', name: '노코더', title: '💻 사내 AI 개발자', role: '비밀 코드·간단한 코딩 (내 PC에서만 · 무료 · 인터넷 없이 파일을 직접 고침)', model: 'local:auto' },
+    ],
     glossary: [
       { term: 'API', meaning: '프로그램끼리 정해진 방식으로 요청과 응답을 주고받는 창구' },
       { term: '엔드포인트', meaning: 'API의 개별 주소. 예: GET /users' },

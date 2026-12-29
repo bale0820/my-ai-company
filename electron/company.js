@@ -87,6 +87,14 @@ function loadDepartments() {
       changed = true;
     }
   }
+  // v0.34: 개발팀에 💻 사내 AI 개발자 추가 (한 번만 — 지운 사람은 다시 안 넣음)
+  const migDev = path.join(DIR, '.mig-devlocal');
+  if (!fs.existsSync(migDev)) {
+    const dev = list.find((d) => d.id === 'dev');
+    const def = DEFAULT_DEPARTMENTS.find((d) => d.id === 'dev')?.members.find((m) => m.id === 'devlocal');
+    if (dev && def && !list.some((d) => (d.members || []).some((m) => m.id === 'devlocal'))) { dev.members.push({ ...def }); changed = true; }
+    try { fs.writeFileSync(migDev, '1'); } catch {}
+  }
   for (const d of list) for (const m of d.members || []) {
     if (!m.model && defaults.get(m.id)) { m.model = defaults.get(m.id); changed = true; }
   }
@@ -461,6 +469,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
+- 💻 코딩 사내 AI: 사내 AI 직원(개발팀 노코더 등)에게 프로젝트를 고르고 시키면 내 PC 모델이 직접 파일을 읽고·고치고·명령을 실행함(결재·🔀 PR 동일, 클라우드로 전환 안 함). ⚙️ 설정 → 🏠 사내 AI에서 💻 코딩 전용 모델(Qwen2.5-Coder 7B: RTX 4060 / Qwen3-Coder 30B-A3B: 램 32GB 노트북)을 받고, 직원 모델을 그걸로 바꾸면 더 잘함
 - 🧑‍🏫 사내 AI 자동 학습(🗄️ 데이터 탭 아래): 데이터마다 🔒 비밀(기본, 참고만)/🎓 학습용 선택. 학습용 데이터로 정답 만들기(표는 계산, 그 밖은 선생님 모델) → 🔍 자동 검사(정답의 숫자·낱말이 자료에 있는지) → 👀 애매한 것만 CEO 확인 → ✍️ 직접 추가도 가능 → 통과의 10%는 시험용 → 🎓 학습(WSL2 + Unsloth LoRA, 4B/8B) → GGUF 불러오기 → 📝 시험 점수가 지금 모델보다 높을 때만 교체. 매주 자동 학습 선택 가능
 - 🗄️ 데이터(상단 탭): 정형(CSV·엑셀)·반정형(JSON·XML·로그)·비정형(TXT·Word·PDF) 데이터를 넣으면 내 PC에만 저장되고 🏠 사내 AI만 참고함(데이터마다 켜고 끄기). Claude·GPT로는 절대 안 보냄. 💬 사내 AI에게 묻기, 🎓 학습 데이터 만들기(질문-답 JSONL, LoRA용). 🔒 비밀 자료로 만들기: 내 PC에서 비밀 없는 명세서+가짜 샘플을 만들고(이름·전화·금액 자동 가리기, 진짜 값 검사) CEO가 확인하면 개발 직원에게 맡김 → ▶ 진짜 데이터로 실행은 내 PC에서만
 - 🤖 자율 모드(상단 🤖 자율 탭): 목표·예산·시간을 주면 기획 담당이 작업 카드로 나누고(시작 전 고칠 수 있음), 카드마다 담당 직원이 처리 → 🧪 검사 실패 시 같은 직원이 최대 2번 고침 → 끝나면 🔁 전체 리뷰 → (선택) 통과 시 ✅ 자동 합치기. 목표 하나가 PR 하나. 파일 쓰기와 안전한 명령(npm test/build/install 등)만 자동 허락, 나머지는 막거나 물어봄. 💰 예산·⏱️ 시간 넘으면 지금 작업을 멈춤. ⏸ 일시정지 · ⏹ 멈추기 · ▶ 한도 바꿔서 이어하기. 도는 동안 PC가 잠들지 않음. 끝나면 알림

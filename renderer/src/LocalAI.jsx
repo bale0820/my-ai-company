@@ -196,7 +196,7 @@ export default function LocalAI({ settings, patch, flash }) {
         <input type="checkbox" checked={!!settings.knowledgeForAll} onChange={(e) => patch({ knowledgeForAll: e.target.checked })} />
         <span>📚 지식 창고를 Claude·GPT 직원에게도 사용 (관련 메모만큼 입력 토큰이 조금 늘어요)</span>
       </label>
-      <p className="hint">🏠 사내 AI는 토큰 비용이 0원이에요. 대화·요약·설명·초안에 쓰고, 프로젝트 파일 작업은 Claude·GPT 직원에게 맡기세요.</p>
+      <p className="hint">🏠 사내 AI는 토큰 비용이 0원이에요. 대화·요약·설명에 더해, 프로젝트를 고르고 시키면 💻 파일을 직접 읽고 고쳐요 (결재는 똑같이). 코딩은 💻 표시된 코딩 전용 모델을 받으면 훨씬 잘해요. 크고 복잡한 작업은 Claude·GPT가 더 잘해요.</p>
     </div>
   );
 }

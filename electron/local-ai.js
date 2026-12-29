@@ -142,6 +142,23 @@ async function chat({ tag, system, messages, maxTokens }) {
   return llama.chat({ modelId: t, system, messages, maxTokens });
 }
 
+// 💻 코딩 사내 AI 직원: 도구 호출 대화
+async function chatTools({ tag, messages, tools, maxTokens, signal }) {
+  const t = !tag || tag === 'auto' ? defaultModel() : tag;
+  if (engine() === 'remote') {
+    let res;
+    try { res = await fetch(remoteUrl() + '/v1/chat/completions', { method: 'POST', headers: remoteHeaders(), signal, body: JSON.stringify({ messages, tools, tool_choice: 'auto', max_tokens: maxTokens || 2048, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }) }); } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      throw new Error(`다른 PC의 사내 AI(${remoteUrl()})에 연결할 수 없어요`);
+    }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error('사내 AI 오류: ' + (data.error?.message || res.status));
+    return { message: data.choices?.[0]?.message || {}, usage: { input: data.usage?.prompt_tokens || 0, output: data.usage?.completion_tokens || 0 } };
+  }
+  if (!t) throw new Error('사내 AI 기본 모델이 없어요. ⚙️ 설정 → 🏠 사내 AI에서 모델을 받아 주세요.');
+  return llama.chatTools({ modelId: t, messages, tools, maxTokens, signal });
+}
+
 async function embed(texts) {
   if (engine() === 'builtin') return llama.embed(texts);
   return null; // 원격은 글자 검색만
@@ -191,4 +208,4 @@ async function importModel(file, label) {
 }
 const installedModels = () => llama.status().models.filter((m) => !m.embed);
 
-module.exports = { init, boot, publish, status, chat, embed, pull, importModel, installedModels, defaultModel, cancelPull, remove, share, gpu, current, recommend, stopAll: () => llama.stopAll(), engineLogs: () => llama.lastLogs('chat') };
+module.exports = { init, boot, publish, status, chat, chatTools, embed, pull, importModel, installedModels, defaultModel, cancelPull, remove, share, gpu, current, recommend, stopAll: () => llama.stopAll(), engineLogs: () => llama.lastLogs('chat') };

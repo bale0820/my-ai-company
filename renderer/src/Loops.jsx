@@ -56,12 +56,12 @@ function Form({ agents, projects, initial, onSave, onCancel }) {
         </label>
       </div>
       <label>프로젝트 <span className="muted small">(고르면 그 폴더에서 파일 작업 · 결재 필요 / 비우면 대화로)</span>
-        <select value={f.projectName} onChange={(e) => set('projectName', e.target.value)} disabled={isLocal}>
+        <select value={f.projectName} onChange={(e) => set('projectName', e.target.value)}>
           <option value="">없음 (대화로 답하기)</option>
           {projects.map((p) => <option key={p.name} value={p.name}>📂 {p.name}</option>)}
         </select>
       </label>
-      {isLocal && <p className="hint">🏠 사내 AI 직원은 무료예요. 대신 대화로만 일해요 (파일 작업 X).</p>}
+      {isLocal && <p className="hint">🏠 사내 AI 직원은 무료예요. 프로젝트를 고르면 💻 파일도 직접 고쳐요 (코딩 모델 추천). 복잡한 일은 Claude·GPT가 더 잘해요.</p>}
       <label>할 일<textarea rows={3} value={f.prompt} onChange={(e) => set('prompt', e.target.value)} placeholder="예: 오늘 할 일을 3줄로 정리해 줘" /></label>
       <div className="row"><EnhanceButton small text={f.prompt} kind="loop" agents={agents} onApply={(t) => set('prompt', t)} /></div>
 

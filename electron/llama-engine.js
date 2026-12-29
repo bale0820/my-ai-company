@@ -17,6 +17,9 @@ const CATALOG = [
   { id: 'qwen3-4b', label: 'Qwen3 4B', repo: 'Qwen/Qwen3-4B-GGUF', file: 'Qwen3-4B-Q4_K_M.gguf', size: '2.5GB', note: '가벼움 · 노트북 / 내장 그래픽' },
   { id: 'qwen3-8b', label: 'Qwen3 8B', repo: 'Qwen/Qwen3-8B-GGUF', file: 'Qwen3-8B-Q4_K_M.gguf', size: '5.0GB', note: 'VRAM 8GB 추천 (RTX 4060 등)' },
   { id: 'qwen3-14b', label: 'Qwen3 14B', repo: 'Qwen/Qwen3-14B-GGUF', file: 'Qwen3-14B-Q4_K_M.gguf', size: '9.0GB', note: 'VRAM 12~16GB' },
+  // 💻 코딩 전용 (파일을 직접 고치는 💻 코딩 사내 AI 직원용 · 대화 길이 넉넉히)
+  { id: 'qwen2.5-coder-7b', label: '💻 Qwen2.5-Coder 7B', repo: 'Qwen/Qwen2.5-Coder-7B-Instruct-GGUF', file: 'qwen2.5-coder-7b-instruct-q4_k_m.gguf', size: '4.7GB', note: '코딩 전용 · VRAM 8GB (RTX 4060)', coder: true, ctx: 16384 },
+  { id: 'qwen3-coder-30b', label: '💻 Qwen3-Coder 30B-A3B', repo: 'lmstudio-community/Qwen3-Coder-30B-A3B-Instruct-GGUF', file: 'Qwen3-Coder-30B-A3B-Instruct-Q4_K_M.gguf', size: '18.6GB', note: '코딩 전용 · 램 32GB 노트북 (그래픽카드 없어도 돌아감, MoE라 빠른 편)', coder: true, ctx: 16384 },
 ];
 const EMBED = { id: 'bge-m3', label: 'BGE-M3 (지식 창고 검색)', repo: 'gpustack/bge-m3-GGUF', file: 'bge-m3-Q8_0.gguf', size: '0.6GB', embed: true };
 
@@ -281,7 +284,7 @@ async function launch(kind, model, { gpu }) {
   const opts = getOpts();
   const shared = kind === 'chat' && opts.share && opts.shareKey;
   const port = await freePort(kind === 'chat' ? 11435 : 11436);
-  const args = ['-m', path.join(MODELS, model.file), '--host', shared ? '0.0.0.0' : '127.0.0.1', '--port', String(port), '-c', '8192', '-ngl', gpu ? '99' : '0'];
+  const args = ['-m', path.join(MODELS, model.file), '--host', shared ? '0.0.0.0' : '127.0.0.1', '--port', String(port), '-c', String((CATALOG.find((c) => c.id === model.id) || model).ctx || 8192), '-ngl', gpu ? '99' : '0'];
   if (kind === 'chat') args.push('--jinja');
   else args.push('--embedding', '--pooling', 'cls');
   if (shared) args.push('--api-key', opts.shareKey);
@@ -370,6 +373,20 @@ async function chat({ modelId, system, messages, maxTokens }) {
   return { text, usage: { input: data.usage?.prompt_tokens || 0, output: data.usage?.completion_tokens || 0 }, model: 'local:' + modelId };
 }
 
+// 💻 도구 호출(tool_calls)을 쓰는 대화 — 코딩 사내 AI 직원용
+async function chatTools({ modelId, messages, tools, maxTokens = 2048, signal }) {
+  const s = await ensure('chat', modelId);
+  const headers = { 'Content-Type': 'application/json' };
+  if (s.shared) headers.Authorization = 'Bearer ' + getOpts().shareKey;
+  const res = await fetch(`http://127.0.0.1:${s.port}/v1/chat/completions`, {
+    method: 'POST', headers, signal,
+    body: JSON.stringify({ messages, tools, tool_choice: 'auto', max_tokens: maxTokens, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error('사내 AI 오류: ' + (data.error?.message || res.status));
+  return { message: data.choices?.[0]?.message || {}, usage: { input: data.usage?.prompt_tokens || 0, output: data.usage?.completion_tokens || 0 } };
+}
+
 async function embed(texts) {
   const model = modelIndex().find((m) => m.embed);
   if (!model || !engineInfo()) return null;
@@ -402,4 +419,4 @@ function lastLogs(kind = 'chat') {
   return servers[kind]?.logs.slice(-30) || [];
 }
 
-module.exports = { init, status, installEngine, pullModel, importModel, removeModel, cancel, chat, embed, ensure, stop, stopAll, lastLogs, parseModelRef, CATALOG, EMBED, _download: download };
+module.exports = { init, status, installEngine, pullModel, importModel, chatTools, removeModel, cancel, chat, embed, ensure, stop, stopAll, lastLogs, parseModelRef, CATALOG, EMBED, _download: download };
