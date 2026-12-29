@@ -315,6 +315,11 @@ function runChecks(id) {
       if (MARK_RE.test(text) && /^={7}$/m.test(text)) marks.push(f.path);
     }
     live({ id: 'secrets', name: '🛡️ 비밀값 검사', ok: !secrets.length, output: secrets.length ? secrets.join('\n') : '바뀐 파일에 API 키·토큰이 없어요' });
+    if (deps.dataGuard) {
+      let dh = [];
+      try { dh = deps.dataGuard(pr.dir, pr.files.filter((f) => f.kind !== 'D').map((f) => f.path)); } catch {}
+      live({ id: 'data', name: '🗄️ 사내 데이터 검사', ok: !dh.length, output: dh.length ? dh.map((h) => `${h.file}: ${h.why}`).join('\n') + '\n\n사내 데이터는 프로젝트에 넣지 말고 🗄️ 데이터 탭으로만 쓰세요 (🔒 비밀 자료로 만들기 참고).' : '바뀐 파일에 사내 데이터가 없어요' });
+    }
     live({ id: 'conflicts', name: '⚠️ 충돌 표시', ok: !marks.length, output: marks.length ? `아직 정리 안 된 충돌 표시(<<<<<<<)가 있어요:\n${marks.join('\n')}` : '없음' });
 
     // 2) 테스트·빌드 (package.json 스크립트)

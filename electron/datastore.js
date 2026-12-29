@@ -32,7 +32,9 @@ function init({ companyDir, bus: b, localAI: l }) {
   try { index = JSON.parse(fs.readFileSync(path.join(DIR, 'index.json'), 'utf8')); } catch { index = { datasets: [] }; }
   index.datasets = index.datasets || [];
 }
+let guardCache = null;
 function saveIndex() {
+  guardCache = null;
   const f = path.join(DIR, 'index.json');
   fs.writeFileSync(f + '.tmp', JSON.stringify(index, null, 2));
   fs.renameSync(f + '.tmp', f);
@@ -484,7 +486,60 @@ function trainingFiles() {
   } catch { return []; }
 }
 
+// 🛡️ 프로젝트 파일에 사내 데이터가 섞였는지 (☁️ GitHub 올리기·🔀 PR 검사 전에)
+//   ① 넣은 원본 파일과 똑같은 파일 ② 🔒 비밀 데이터의 실제 값(글자가 든 것) 3개 이상 ③ 🔒 비밀 문서의 문장
+const sha = (buf) => require('crypto').createHash('sha256').update(buf).digest('hex');
+const sentKey = (t) => String(t).replace(/\s+/g, ' ').trim().slice(0, 40);
+function guardIndex() {
+  if (guardCache) return guardCache;
+  const hashes = new Map();
+  const values = new Map();
+  const sentences = new Map();
+  for (const d of index.datasets) {
+    try { hashes.set(sha(fs.readFileSync(path.join(DIR, 'files', d.id, d.file))), d.name); } catch {}
+    if (d.secret === false) continue;
+    let vals = [];
+    try { vals = JSON.parse(fs.readFileSync(path.join(DIR, `values-${d.id}.json`), 'utf8')); } catch {}
+    for (const v of vals) if (v.length >= 3 && /\p{L}/u.test(v) && !/^\d{4}[-./]\d{1,2}/.test(v) && values.size < 30000) values.set(v, d.name);
+    if (d.kind !== 'structured') {
+      for (const c of chunksOf(d.id)) for (const sent of c.t.replace(/^\[[^\]]*\]\n/, '').split(/[\n.!?。]+/)) {
+        const k = sentKey(sent);
+        if (k.length >= 25 && sentences.size < 30000) sentences.set(k, d.name);
+      }
+    }
+  }
+  guardCache = { hashes, values, sentences };
+  return guardCache;
+}
+function guardFiles(dir, relFiles) {
+  if (!index.datasets.length) return [];
+  const g = guardIndex();
+  const hits = [];
+  for (const f of relFiles || []) {
+    const full = path.join(dir, f);
+    let buf;
+    try { const st = fs.statSync(full); if (!st.isFile() || st.size > MAX_FILE) continue; buf = fs.readFileSync(full); } catch { continue; }
+    const same = g.hashes.get(sha(buf));
+    if (same) { hits.push({ file: f, why: `🗄️ 사내 데이터 「${same}」 원본과 같은 파일` }); continue; }
+    if (buf.length > 5 * 1024 * 1024 || buf.subarray(0, 8000).includes(0)) continue;
+    const text = buf.toString('utf8');
+    const found = new Map();
+    for (const tok of text.split(/[,\t\n\r;|="'<>{}\[\]()]+/)) {
+      const t = tok.trim();
+      if (t.length >= 3 && g.values.has(t) && !found.has(t)) found.set(t, g.values.get(t));
+      if (found.size >= 3) break;
+    }
+    if (found.size >= 3) { hits.push({ file: f, why: `🔒 비밀 데이터 「${[...found.values()][0]}」의 실제 값이 들어 있어요 (예: ${[...found.keys()].slice(0, 3).join(', ')})` }); continue; }
+    for (const sent of text.split(/[\n.!?。]+/)) {
+      const k = sentKey(sent);
+      if (k.length >= 25 && g.sentences.has(k)) { hits.push({ file: f, why: `🔒 비밀 문서 「${g.sentences.get(k)}」의 문장이 들어 있어요: "${k.slice(0, 30)}…"` }); break; }
+    }
+  }
+  return hits;
+}
+
 module.exports = {
+  guardFiles,
   init, addFiles, list, preview, setEnabled, setSecret, chunks: (id) => chunksOf(id), deterministicPairs: (id) => deterministicPairs(get(id)), rename, remove, search, contextFor, ask, embedDataset,
   buildTraining, cancelTraining, trainingFiles, trainingDir, filePathOf, realValues, get: (id) => ({ ...get(id) }),
   _parseFile: parseFile, _profileTable: profileTable, KIND_LABEL,

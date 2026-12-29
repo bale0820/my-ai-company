@@ -775,6 +775,7 @@ app.whenReady().then(async () => {
     secretRules: require('./secscan').SECRET_RULES,
     npmRunner: () => require('./runtimes').npmRunner(),
     buildEnv: (extra) => require('./runtimes').buildEnv(extra),
+    dataGuard: (dir, files) => datastore.guardFiles(dir, files),
   });
   // ☁️ GitHub 동기화
   gitsync.init({
@@ -785,6 +786,7 @@ app.whenReady().then(async () => {
     versions: company.versions,
     bus: company.bus,
     secretRules: require('./secscan').SECRET_RULES,
+    dataGuard: (dir, files) => datastore.guardFiles(dir, files),
     ...(!app.isPackaged && process.env.MYCO_SYNC_TEST_API ? { ghApi: process.env.MYCO_SYNC_TEST_API, gitBase: process.env.MYCO_SYNC_TEST_GIT } : {}), // 개발용 가짜 GitHub
   });
   // 다른 PC에서 올린 새 변경 확인 (켠 뒤 15초, 이후 10분마다)

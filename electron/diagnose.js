@@ -81,6 +81,15 @@ const CHECKS = [
     if (free < 10) return { status: 'warn', detail: txt + ' — 사내 AI 모델(5GB 안팎)이나 Unity를 받기엔 부족할 수 있어요.' };
     return { status: 'ok', detail: txt };
   } },
+  { id: 'cloudbackup', group: '💻 컴퓨터', label: '클라우드 백업 폴더', run: async () => {
+    // 회사 폴더(🗄️ 사내 데이터 포함)가 OneDrive 등 자동 백업 폴더 안에 있으면 비밀 데이터가 클라우드로 올라간다
+    const dir = path.resolve(deps.companyDir);
+    const roots = [process.env.OneDrive, process.env.OneDriveConsumer, process.env.OneDriveCommercial].filter(Boolean).map((p) => path.resolve(p));
+    const inRoot = roots.find((r) => dir.toLowerCase().startsWith(r.toLowerCase() + path.sep) || dir.toLowerCase() === r.toLowerCase());
+    const name = inRoot ? 'OneDrive' : /[\\/](OneDrive[^\\/]*|Dropbox|Google Drive|iCloudDrive|내 드라이브)[\\/]/i.exec(dir)?.[1];
+    if (name) return { status: 'warn', detail: `회사 폴더가 ${name} 안에 있어요 (${dir}). 🗄️ 사내 데이터·학습 데이터·대화 기록까지 클라우드에 자동으로 올라가요. 비밀 데이터를 쓴다면: OneDrive 설정 → 동기화 및 백업 → 백업 관리에서 「문서」 백업을 끄거나, 회사 폴더를 백업되지 않는 곳으로 옮기세요.` };
+    return { status: 'ok', detail: '회사 폴더가 자동 백업 폴더 밖에 있어요' };
+  } },
   { id: 'memory', group: '💻 컴퓨터', label: '메모리', run: async () => {
     const total = os.totalmem() / GB;
     const free = os.freemem() / GB;

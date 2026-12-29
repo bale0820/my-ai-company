@@ -91,5 +91,24 @@ ds.init({ companyDir: root, bus, localAI });
   const me = ss.maskedError('Error at row: 2026-12-01,강남점,김민수 in ' + ds.filePathOf(by['sales.csv'].id), ids);
   assert(!me.text.includes('김민수') && me.text.includes('<입력파일>'), me.text);
   console.log('secret build ok: spec masked, leaks blocked, real run rows=20');
+  // 🛡️ 프로젝트에 사내 데이터가 섞이면 잡기 (☁️ 올리기·🔀 PR 검사용)
+  ds.setSecret(by['sales.csv'].id, true); ds.setSecret(by['memo.txt'].id, true);
+  fs.copyFileSync(path.join(F, 'stock.xlsx'), path.join(P, 'copy.xlsx'));
+  fs.writeFileSync(path.join(P, 'leak.csv'), '지점,담당\n강남점,김민수\n홍대점,이영희\n');
+  fs.writeFileSync(path.join(P, 'note.md'), '# 메모\n2027년 3월 강남점에서 딸기 라떼를 먼저 출시한다.\n');
+  fs.writeFileSync(path.join(P, 'ok.js'), "const branches = ['A', 'B']; // 날짜 2026-12-01");
+  const g = ds.guardFiles(P, ['copy.xlsx', 'leak.csv', 'note.md', 'ok.js', 'samples/자료1.csv', 'docs/SPEC.md', 'src/main.js']);
+  const gf = Object.fromEntries(g.map((h) => [h.file, h.why]));
+  assert(/원본/.test(gf['copy.xlsx']) && /실제 값/.test(gf['leak.csv']) && /문장/.test(gf['note.md']), JSON.stringify(g));
+  assert(!gf['ok.js'] && !gf['samples/자료1.csv'] && !gf['docs/SPEC.md'] && !gf['src/main.js'], '가짜 샘플·명세서는 통과: ' + JSON.stringify(g));
+  ds.setSecret(by['memo.txt'].id, false);
+  assert(!ds.guardFiles(P, ['note.md']).length, '학습용(🔒 끔) 문서 문장은 막지 않음');
+  console.log('guard ok:', g.length, 'blocked');
+  // 🩺 회사 폴더가 OneDrive 안이면 경고
+  const dg = require(path.join(E, 'diagnose')); const cb = dg.CHECKS.find((x) => x.id === 'cloudbackup');
+  const od = path.join(root, 'OneDrive'); process.env.OneDrive = od;
+  dg.init({ companyDir: path.join(od, 'Documents', 'MyAICompany') }); assert.equal((await cb.run()).status, 'warn');
+  dg.init({ companyDir: root }); assert.equal((await cb.run()).status, 'ok'); delete process.env.OneDrive;
+  console.log('onedrive check ok');
   console.log('ALL OK');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

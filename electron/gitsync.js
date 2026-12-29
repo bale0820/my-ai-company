@@ -176,6 +176,8 @@ async function preflight(dir) {
       if (r.re.test(text)) { secrets.push({ file: f, title: r.title }); break; }
     }
   }
+  // 🛡️ 🗄️ 사내 데이터(원본·실제 값·비밀 문서 문장)가 섞였으면 막는다
+  if (deps.dataGuard) { try { for (const h of deps.dataGuard(dir, files)) secrets.push({ file: h.file, title: h.why }); } catch {} }
   return { kind, big: bigAll, secrets, fileCount: files.length };
 }
 
@@ -273,7 +275,7 @@ function push(name, { repoName, message } = {}) {
     await ensureRepo(dir);
     const pre = await preflight(dir);
     if (pre.secrets.length) {
-      const e = new Error(`비밀값이 들어 있는 파일이 있어서 올리지 않았어요: ${pre.secrets.slice(0, 5).map((s) => `${s.file} (${s.title})`).join(', ')}. 키를 지우고 환경변수(.env)로 옮긴 뒤 다시 올리세요.`);
+      const e = new Error(`올리면 안 되는 내용이 있어서 올리지 않았어요: ${pre.secrets.slice(0, 5).map((s) => `${s.file} (${s.title})`).join(', ')}. API 키는 환경변수(.env)로 옮기고, 사내 데이터는 프로젝트 폴더에서 빼고 🗄️ 데이터 탭으로만 넣으세요.`);
       e.code = 'SECRETS';
       e.secrets = pre.secrets;
       throw e;
