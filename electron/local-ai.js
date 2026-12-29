@@ -185,4 +185,10 @@ function current() {
   return lastStatus;
 }
 
-module.exports = { init, boot, publish, status, chat, embed, pull, cancelPull, remove, share, gpu, current, recommend, stopAll: () => llama.stopAll(), engineLogs: () => llama.lastLogs('chat') };
+async function importModel(file, label) {
+  if (engine() !== 'builtin') throw new Error('다른 PC 모드에서는 모델을 불러올 수 없어요');
+  return llama.importModel(file, label);
+}
+const installedModels = () => llama.status().models.filter((m) => !m.embed);
+
+module.exports = { init, boot, publish, status, chat, embed, pull, importModel, installedModels, defaultModel, cancelPull, remove, share, gpu, current, recommend, stopAll: () => llama.stopAll(), engineLogs: () => llama.lastLogs('chat') };

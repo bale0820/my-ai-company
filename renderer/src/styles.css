@@ -799,3 +799,22 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .dsx .ap-limits { grid-template-columns: 1fr 1fr; }
 .dsx .ap-limits input, .dsx .ap-limits select { width: 100%; }
 .dsx textarea, .dsx input { color: #e5e7eb; }
+
+/* 🧑‍🏫 자동 학습 */
+.trn h4 { margin: 14px 0 6px; font-size: 14px; }
+.trn-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+.trn-stat { padding: 8px 10px; border-radius: 8px; background: #181b21; border: 1px solid #2a2f38; }
+.trn-stat.hot { border-color: rgba(250,204,21,.5); }
+.trn-n { font-size: 20px; font-weight: 600; }
+.trn-prog { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.qa-list { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; }
+.qa-item { display: flex; flex-direction: column; gap: 4px; padding: 8px 10px; border-radius: 8px; background: #181b21; border: 1px solid #2a2f38; }
+.qa-item.pending { border-color: rgba(250,204,21,.35); }
+.qa-item input, .qa-item textarea { width: 100%; }
+.trn code.sel { user-select: all; }
+.trn button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.trn button.link.danger, .trn button.ghost.danger { color: #f87171; }
+.trn button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
+.trn select { max-width: 280px; }
+.dsx input:not([type=checkbox]):not([type=radio]), .dsx textarea, .dsx select { background: #0f1115; color: #e5e7eb; border: 1px solid #333842; border-radius: 6px; padding: 6px 8px; }
+.dsx input::placeholder, .dsx textarea::placeholder { color: #6b7280; }

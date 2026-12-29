@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { cleanError } from './util.js';
+import Trainer from './Trainer.jsx';
 
 const api = window.company;
 const KIND_CLS = { structured: 'k-add', semi: 'k-mod', unstructured: 'k-del' };
@@ -43,8 +44,9 @@ export default function DataStore({ agents, projects, flash }) {
             <label className="switch" title="켜면 사내 AI가 대화·질문할 때 이 데이터를 찾아서 근거로 써요"><input type="checkbox" checked={d.enabled} onChange={(e) => api.data.enable(d.id, e.target.checked)} /><span /></label>
             <div style={{ flex: 1, minWidth: 0 }}>
               <b>{d.name}</b> <span className={`kind ${KIND_CLS[d.kind]}`}>{d.kindLabel}</span> <span className="small muted">{d.format.toUpperCase()} · {sizeText(d.size)} · {shape(d)}{d.truncated ? ' · 일부만 색인' : ''}</span>
-              <div className="small muted">{d.enabled ? '✅ 사내 AI가 참고' : '⏸ 참고 안 함'} · {d.embedded ? '🧠 의미 검색' : '🔤 글자 검색'}</div>
+              <div className="small muted">{d.enabled ? '✅ 사내 AI가 참고' : '⏸ 참고 안 함'} · {d.embedded ? '🧠 의미 검색' : '🔤 글자 검색'} · {d.secret !== false ? '🔒 비밀 (참고만, 학습 안 함)' : '🎓 학습에도 씀'}</div>
             </div>
+            <button className={`link small${d.secret !== false ? '' : ' warn-text'}`} title="🔒 비밀: 학습에 안 쓰고 참고만. 끄면 정답을 만들어 학습에 써요 (학습한 내용은 모델에서 지울 수 없어요)" onClick={() => { if (d.secret !== false && !confirm(`「${d.name}」을 학습에 쓸까요?\n학습하면 그 내용은 모델 안에 남아서 나중에 지울 수 없어요. 비밀이 없는 자료만 학습에 쓰세요.`)) return; api.data.secret(d.id, d.secret === false); }}>{d.secret !== false ? '🔒 비밀' : '🎓 학습용'}</button>
             <button className="link small" onClick={() => setView(view === d.id ? null : d.id)}>{view === d.id ? '닫기' : '🔍 보기'}</button>
             <button className="link small danger" onClick={() => { if (confirm(`「${d.name}」을 지울까요? 복사해 둔 파일도 지워져요 (원본 파일은 그대로).`)) api.data.remove(d.id); }}>지우기</button>
           </div>
@@ -54,7 +56,7 @@ export default function DataStore({ agents, projects, flash }) {
 
       <AskBox sets={sets} />
       <SecretBuild sets={sets} agents={agents} projects={projects} flash={flash} />
-      <Training sets={sets} flash={flash} />
+      <Trainer sets={sets} flash={flash} />
     </div>
   );
 }
@@ -224,41 +226,5 @@ function Builds({ builds, sets, flash }) {
         </div>
       )}
     </div>
-  );
-}
-
-function Training({ sets, flash }) {
-  const [ids, setIds] = useState([]);
-  const [prog, setProg] = useState(null);
-  const [files, setFiles] = useState([]);
-  const load = () => api.data.trainFiles().then(setFiles).catch(() => {});
-  useEffect(() => {
-    load();
-    return api.on('datastore-progress', (p) => { setProg(p.finished ? null : p); if (p.finished) { load(); flash?.(`🎓 질문-답 ${p.pairs}개를 만들었어요`); } });
-  }, []);
-  return (
-    <section className="card">
-      <h3 style={{ marginTop: 0 }}>🎓 학습 데이터 만들기 <span className="small muted">(🏠 사내 AI만 사용)</span></h3>
-      <p className="small muted" style={{ marginTop: 0 }}>고른 데이터로 「질문 → 답」 쌍을 만들어요. 표는 합계·평균 같은 정확한 값으로, 문서는 사내 AI가 자료에 있는 내용만으로 만들어요. 결과(JSONL)는 LoRA 파인튜닝에 쓸 수 있어요.</p>
-      <div className="ds-pick">{sets.map((d) => <label key={d.id} className="switch small"><input type="checkbox" checked={ids.includes(d.id)} onChange={(e) => setIds(e.target.checked ? [...ids, d.id] : ids.filter((x) => x !== d.id))} /><span>{d.name}</span></label>)}</div>
-      <div className="row" style={{ gap: 6, marginTop: 8, alignItems: 'center' }}>
-        {prog ? (
-          <>
-            <div className="ap-bar" style={{ flex: 1 }}><div className="small">만드는 중 {prog.done}/{prog.total} · 질문-답 {prog.pairs}개</div><div className="ap-track"><div className="ap-fill good" style={{ width: `${prog.total ? (prog.done / prog.total) * 100 : 5}%` }} /></div></div>
-            <button className="ghost" onClick={() => api.data.trainCancel()}>멈추기</button>
-          </>
-        ) : <button disabled={!ids.length} onClick={() => api.data.train(ids).catch((e) => flash?.('⚠️ ' + cleanError(e)))}>🎓 만들기</button>}
-        <span style={{ flex: 1 }} />
-        <button className="link small" onClick={() => api.data.openTraining()}>📂 학습 데이터 폴더</button>
-      </div>
-      {files.length > 0 && <ul className="pr-log small">{files.slice(0, 5).map((f) => <li key={f.name}>📄 {f.name} · {f.pairs}쌍 · {(f.size / 1024).toFixed(0)}KB</li>)}</ul>}
-      <details className="small"><summary>이 파일로 사내 AI를 실제로 학습시키려면 (LoRA)</summary>
-        <ol className="steps-list">
-          <li>데스크탑(RTX 4060)에서 Unsloth 같은 LoRA 도구로 8B급 모델을 이 JSONL로 학습해요 (1~3시간).</li>
-          <li>학습된 모델을 GGUF로 바꿔서 ⚙️ 설정 → 🏠 사내 AI → 모델 폴더에 넣어요.</li>
-          <li>효과: 말투·회사 용어·자주 묻는 사실은 좋아지지만, 복잡한 추론 실력은 거의 그대로예요. 대부분은 위 「참고」(RAG)만으로 충분해요.</li>
-        </ol>
-      </details>
-    </section>
   );
 }

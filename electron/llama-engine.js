@@ -218,6 +218,27 @@ async function pullModel(ref) {
   }
 }
 
+// 📥 내 PC의 GGUF 파일 불러오기 (직접 학습한 모델 — 인터넷에 올리지 않고)
+async function importModel(filePath, label) {
+  const fd = fs.openSync(filePath, 'r');
+  const head = Buffer.alloc(4);
+  fs.readSync(fd, head, 0, 4, 0);
+  fs.closeSync(fd);
+  if (head.toString('latin1') !== 'GGUF') throw new Error('GGUF 모델 파일이 아니에요');
+  const base = String(label || path.basename(filePath, '.gguf')).replace(/[^\w.\-가-힣]+/g, '-').slice(0, 60) || 'my-model';
+  const id = ('my-' + base).toLowerCase();
+  const file = `${id}.gguf`;
+  const dest = path.join(MODELS, file);
+  if (servers.chat?.modelId === id) await stop('chat');
+  await fs.promises.copyFile(filePath, dest);
+  const hash = require('crypto').createHash('sha256');
+  await new Promise((res, rej) => fs.createReadStream(dest).on('data', (b) => hash.update(b)).on('end', res).on('error', rej));
+  const list = modelIndex().filter((m) => m.id !== id);
+  list.push({ id, label: base, repo: '(내 PC)', file, bytes: fs.statSync(dest).size, sha256: hash.digest('hex'), embed: false, verified: false, local: true, addedAt: Date.now() });
+  saveIndex(list);
+  return id;
+}
+
 function cancel(id) {
   jobs.get(id)?.abort();
   return true;
@@ -381,4 +402,4 @@ function lastLogs(kind = 'chat') {
   return servers[kind]?.logs.slice(-30) || [];
 }
 
-module.exports = { init, status, installEngine, pullModel, removeModel, cancel, chat, embed, ensure, stop, stopAll, lastLogs, parseModelRef, CATALOG, EMBED, _download: download };
+module.exports = { init, status, installEngine, pullModel, importModel, removeModel, cancel, chat, embed, ensure, stop, stopAll, lastLogs, parseModelRef, CATALOG, EMBED, _download: download };

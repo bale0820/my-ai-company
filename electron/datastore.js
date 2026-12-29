@@ -313,6 +313,7 @@ async function addFiles(filePaths, { name } = {}) {
       const ds = {
         id, name: (name && filePaths.length === 1 ? name : fname).slice(0, 80), file: fname, kind: parsed.kind, format: parsed.format, size: st.size,
         profiles, chunks: chunks.length, truncated, enabled: true, embedded: false, createdAt: Date.now(),
+        secret: true, // 🔒 기본은 비밀: 학습에 안 쓰고 RAG(참고)로만. 끄면 🧑‍🏫 자동 학습에 쓸 수 있음
         textChars: parsed.text ? parsed.text.length : undefined, lines: parsed.lines?.length, pairs: parsed.pairs?.length || undefined,
         keyPaths: parsed.pairs?.length ? [...new Set(parsed.pairs.map(([k]) => k.replace(/\[\d+\]/g, '[]')))].slice(0, 60) : undefined,
       };
@@ -324,6 +325,7 @@ async function addFiles(filePaths, { name } = {}) {
   }
   saveIndex();
   for (const d of added) embedDataset(d.id).catch(() => {});
+  if (added.length) bus?.emit('datastore-added', { ids: added.map((d) => d.id) });
   return { added, errors };
 }
 async function embedDataset(id) {
@@ -340,6 +342,7 @@ async function embedDataset(id) {
   if (d) { d.embedded = true; saveIndex(); }
   return true;
 }
+function setSecret(id, secret) { get(id).secret = !!secret; saveIndex(); return get(id); }
 function setEnabled(id, enabled) { get(id).enabled = !!enabled; saveIndex(); return get(id); }
 function rename(id, name) { get(id).name = String(name || '').trim().slice(0, 80) || get(id).name; saveIndex(); return get(id); }
 function remove(id) {
@@ -437,6 +440,7 @@ async function buildTraining(ids, { perChunk = 2, maxChunks = 150 } = {}) {
   if (building) throw new Error('이미 만드는 중이에요');
   const sets = (ids || []).map(get);
   if (!sets.length) throw new Error('데이터를 하나 이상 고르세요');
+  if (sets.some((d) => d.secret !== false)) throw new Error('🔒 비밀 데이터는 학습에 쓸 수 없어요');
   building = { cancel: false, done: 0, total: 0, pairs: 0 };
   const file = path.join(trainingDir(), `myco-train-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jsonl`);
   const out = fs.createWriteStream(file);
@@ -481,7 +485,7 @@ function trainingFiles() {
 }
 
 module.exports = {
-  init, addFiles, list, preview, setEnabled, rename, remove, search, contextFor, ask, embedDataset,
+  init, addFiles, list, preview, setEnabled, setSecret, chunks: (id) => chunksOf(id), deterministicPairs: (id) => deterministicPairs(get(id)), rename, remove, search, contextFor, ask, embedDataset,
   buildTraining, cancelTraining, trainingFiles, trainingDir, filePathOf, realValues, get: (id) => ({ ...get(id) }),
   _parseFile: parseFile, _profileTable: profileTable, KIND_LABEL,
 };

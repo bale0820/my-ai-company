@@ -107,6 +107,10 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  teacherModel: '', // 🧑‍🏫 정답을 만들 선생님 모델 (비우면 기본 사내 AI 모델)
+  trainAutoGenerate: true, // 🧑‍🏫 학습용 데이터(🔒 아님)를 넣으면 자동으로 정답 만들기
+  trainWeekly: false, // 🎓 매주 일요일 새벽 자동 학습 → 시험 → 좋아지면 교체
+  trainBase: '8b', // 🎓 학습 베이스 모델 4b | 8b
   dataForLocal: true, // 🗄️ 사내 AI가 대화할 때 「참고」로 켠 사내 데이터를 찾아서 근거로 씀
   prMode: true, // 🔀 직원은 PR 작업 폴더에서 일하고, ✅ 합치기 전까지 본 프로젝트는 그대로
   prAutoChecks: true, // 🔀 PR이 올라오면 🧪 자동 검사
@@ -170,6 +174,10 @@ function setSettings(patch) {
   if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
   next.customerAutoTriage = next.customerAutoTriage !== false;
   next.dataForLocal = next.dataForLocal !== false;
+  next.trainAutoGenerate = next.trainAutoGenerate !== false;
+  next.trainWeekly = !!next.trainWeekly;
+  next.trainBase = next.trainBase === '4b' ? '4b' : '8b';
+  next.teacherModel = String(next.teacherModel || '').slice(0, 80);
   next.prMode = next.prMode !== false;
   next.prAutoChecks = next.prAutoChecks !== false;
   next.prAutoReview = next.prAutoReview !== false;

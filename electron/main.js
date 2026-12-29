@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -560,7 +560,8 @@ handle('ds:addPaths', ({ paths }) => datastore.addFiles((paths || []).slice(0, 5
 handle('ds:preview', ({ id }) => datastore.preview(id));
 handle('ds:enable', ({ id, enabled }) => datastore.setEnabled(id, enabled));
 handle('ds:rename', ({ id, name }) => datastore.rename(id, name));
-handle('ds:remove', ({ id }) => datastore.remove(id));
+handle('ds:remove', ({ id }) => { trainer.purgeDataset(id); return datastore.remove(id); });
+handle('ds:secret', ({ id, secret }) => { const d = datastore.setSecret(id, secret); if (secret) trainer.purgeDataset(id); else trainer.onDataAdded([id]).catch(() => {}); return d; });
 handle('ds:reindex', async ({ id }) => ({ ok: await datastore.embedDataset(id) }));
 handle('ds:ask', ({ question, ids }) => datastore.ask(String(question || '').slice(0, 2000), { ids: ids?.length ? ids : null }));
 handle('ds:train', ({ ids }) => datastore.buildTraining(ids));
@@ -579,6 +580,28 @@ handle('sec:openDir', ({ dir }) => {
   if (!p.startsWith(base)) throw new Error('결과 폴더만 열 수 있어요');
   return shell.openPath(p);
 });
+
+// 🧑‍🏫 사내 AI 자동 학습
+const trainer = require('./trainer');
+handle('tr:summary', () => trainer.summary());
+handle('tr:list', ({ status, limit } = {}) => trainer.list({ status, limit }));
+handle('tr:generate', (opts) => trainer.generate(opts || {}));
+handle('tr:cancel', () => trainer.cancel());
+handle('tr:update', ({ id, ...patch }) => trainer.update(id, patch));
+handle('tr:add', ({ q, a }) => trainer.add({ q, a }));
+handle('tr:remove', ({ id }) => trainer.remove(id));
+handle('tr:export', () => trainer.exportFiles());
+handle('tr:train', (opts) => trainer.train(opts || {}));
+handle('tr:evaluate', ({ model }) => trainer.evaluate(model || require('./local-ai').defaultModel()));
+handle('tr:evalDetail', ({ i }) => trainer.evalDetail(i || 0));
+handle('tr:runLog', ({ id }) => trainer.runLog(id));
+handle('tr:openDir', () => shell.openPath(trainer.summary().dir));
+handle('tr:importGguf', async () => {
+  const r = await dialog.showOpenDialog({ title: '학습한 모델(GGUF) 불러오기', properties: ['openFile'], filters: [{ name: 'GGUF 모델', extensions: ['gguf'] }] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return trainer.importAndCompare(r.filePaths[0]);
+});
+handle('tr:models', () => require('./local-ai').installedModels());
 
 // 🤖 자율 모드
 const autopilot = require('./autopilot');
@@ -666,7 +689,7 @@ async function syncRemote() {
   } catch (err) {
     remote.setError(err.message);
   }
-  broadcast('company:remote-changed', remote.status());
+  Promise.resolve(remote.status()).then((st) => broadcast('company:remote-changed', st)).catch(() => {});
 }
 
 app.whenReady().then(async () => {
@@ -722,6 +745,16 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  // 🧑‍🏫 자동 학습: 새 데이터 → 정답 만들기, 매주 학습 (도는 동안 잠들지 않게)
+  trainer.init({ companyDir: COMPANY_DIR, datastore, localAI: { chat: (a) => localAI.chat(a), importModel: (f, l) => localAI.importModel(f, l), installedModels: () => localAI.installedModels(), defaultModel: () => localAI.defaultModel() }, bus: company.bus, getSettings: settings.getSettings, saveSettings: (p) => settings.setSettings(p) });
+  company.bus.on('datastore-added', ({ ids }) => trainer.onDataAdded(ids).catch(() => {}));
+  setInterval(() => trainer.weeklyTick().catch(() => {}), 30 * 60 * 1000);
+  let trBlocker = null;
+  company.bus.on('trainer-progress', (p) => {
+    const { powerSaveBlocker } = require('electron');
+    if (!p.finished && trBlocker === null) trBlocker = powerSaveBlocker.start('prevent-app-suspension');
+    if (p.finished && trBlocker !== null) { try { powerSaveBlocker.stop(trBlocker); } catch {} trBlocker = null; }
+  });
   // 🤖 자율 모드 (도는 동안 PC가 잠들지 않게)
   autopilot.init({ companyDir: COMPANY_DIR, company, prs, usage: require('./usage'), versions: company.versions, bus: company.bus, getSettings: settings.getSettings, getDepartments: require('../src/agents').getDepartments });
   let apBlocker = null;
