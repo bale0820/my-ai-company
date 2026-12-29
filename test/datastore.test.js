@@ -42,6 +42,8 @@ ds.init({ companyDir: root, bus, localAI });
   const a = await ds.ask('강남점 매출 합계?');
   assert(a.sources.length && a.text);
   // 학습 데이터
+  await assert.rejects(ds.buildTraining([by['sales.csv'].id], { maxChunks: 4 }), /비밀/, '🔒 비밀(기본)은 학습 불가');
+  ds.setSecret(by['sales.csv'].id, false); ds.setSecret(by['memo.txt'].id, false);
   const t = await ds.buildTraining([by['sales.csv'].id, by['memo.txt'].id], { maxChunks: 4 });
   const lines = fs.readFileSync(t.file, 'utf8').trim().split('\n').map(JSON.parse);
   assert(lines.length >= 10 && lines.every((l) => l.messages.length === 3));
