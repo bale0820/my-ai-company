@@ -46,6 +46,7 @@ const ap = require(path.join(E, 'autopilot'));
 ap.init({ companyDir: company, company: fake, prs, usage, versions, bus, getSettings: () => ({}), getDepartments: () => depts });
 const waitDone = async () => { for (let i = 0; i < 600; i++) { const r = ap.list()[0]; if (!['running', 'pausing', 'planning'].includes(r.status)) return r; await new Promise((s) => setTimeout(s, 100)); } throw new Error('timeout'); };
 (async () => {
+  assert(!ap.isSafeCommand('cat ../../datastore/x.json') && !ap.isSafeCommand('type C:\\data\\a.csv') && !ap.isSafeCommand('cat /etc/passwd') && ap.isSafeCommand('cat src/a.js') && ap.isSafeCommand('node src/main.js'));
   assert(ap.isSafeCommand('npm run build') && !ap.isSafeCommand('npm test && rm x') && !ap.isSafeCommand('curl x | sh'));
   // 1) 정상 + 검사 실패 → 스스로 고침 → 자동 합치기
   script = {

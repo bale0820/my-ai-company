@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -545,6 +545,41 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
 
 
+// 🗄️ 사내 데이터 + 🔒 비밀 자료로 만들기 (데이터는 사내 AI만 봄)
+const datastore = require('./datastore');
+const secretspec = require('./secretspec');
+handle('ds:list', () => datastore.list());
+handle('ds:pick', async () => {
+  const r = await dialog.showOpenDialog({ title: '사내 데이터 넣기', properties: ['openFile', 'multiSelections'], filters: [
+    { name: '지원하는 데이터', extensions: ['csv', 'tsv', 'xlsx', 'json', 'jsonl', 'ndjson', 'xml', 'log', 'txt', 'md', 'html', 'htm', 'docx', 'pdf'] },
+  ] });
+  if (r.canceled || !r.filePaths.length) return { added: [], errors: [] };
+  return datastore.addFiles(r.filePaths);
+});
+handle('ds:addPaths', ({ paths }) => datastore.addFiles((paths || []).slice(0, 50)));
+handle('ds:preview', ({ id }) => datastore.preview(id));
+handle('ds:enable', ({ id, enabled }) => datastore.setEnabled(id, enabled));
+handle('ds:rename', ({ id, name }) => datastore.rename(id, name));
+handle('ds:remove', ({ id }) => datastore.remove(id));
+handle('ds:reindex', async ({ id }) => ({ ok: await datastore.embedDataset(id) }));
+handle('ds:ask', ({ question, ids }) => datastore.ask(String(question || '').slice(0, 2000), { ids: ids?.length ? ids : null }));
+handle('ds:train', ({ ids }) => datastore.buildTraining(ids));
+handle('ds:trainCancel', () => datastore.cancelTraining());
+handle('ds:trainFiles', () => datastore.trainingFiles());
+handle('ds:openTraining', () => shell.openPath(datastore.trainingDir()));
+handle('sec:spec', (opts) => secretspec.makeSpec(opts || {}));
+handle('sec:check', ({ text, ids }) => secretspec.leakCheck(text, ids));
+handle('sec:build', (opts) => secretspec.build(opts || {}));
+handle('sec:list', () => secretspec.list());
+handle('sec:run', (opts) => secretspec.runReal(opts || {}));
+handle('sec:maskError', ({ log, ids }) => secretspec.maskedError(log, ids));
+handle('sec:openDir', ({ dir }) => {
+  const base = require('path').join(COMPANY_DIR, 'datastore', 'outputs');
+  const p = require('path').resolve(String(dir || ''));
+  if (!p.startsWith(base)) throw new Error('결과 폴더만 열 수 있어요');
+  return shell.openPath(p);
+});
+
 // 🤖 자율 모드
 const autopilot = require('./autopilot');
 handle('ap:list', () => autopilot.list());
@@ -683,6 +718,10 @@ app.whenReady().then(async () => {
   };
   company.bus.on('work-done', (d) => notifyIfAway(`${d.ok ? '✅' : '⚠️'} ${d.agentName} · ${d.projectName} ${d.ok ? '작업 완료' : '작업 실패'}`, d.ok ? (d.changed ? `파일 ${d.changed}개 변경 · ` : '') + d.summary : '대화를 열어 확인해 주세요'));
   company.bus.on('failover', (d) => notifyIfAway(`🔁 ${d.agentName} 한도 자동 전환`, d.text));
+  // 🗄️ 사내 데이터 · 🔒 비밀 자료로 만들기
+  const localAI = require('./local-ai');
+  datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
+  secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
   // 🤖 자율 모드 (도는 동안 PC가 잠들지 않게)
   autopilot.init({ companyDir: COMPANY_DIR, company, prs, usage: require('./usage'), versions: company.versions, bus: company.bus, getSettings: settings.getSettings, getDepartments: require('../src/agents').getDepartments });
   let apBlocker = null;

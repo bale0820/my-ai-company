@@ -779,3 +779,23 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .ap button.link.danger, .ap button.ghost.danger { color: #f87171; }
 .ap button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
 .ap-past { padding: 10px 12px; }
+
+/* 🗄️ 사내 데이터 */
+.dsx { display: flex; flex-direction: column; gap: 10px; max-width: 900px; }
+.dsx .card { padding: 12px 14px; }
+.ds-lock { padding: 8px 12px; border-radius: 8px; background: rgba(20,184,166,.08); border: 1px dashed rgba(20,184,166,.45); }
+.ds-row { display: flex; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid #22262d; }
+.ds-row .switch span:empty { display: none; }
+.ds-preview { margin-top: 8px; padding: 10px; border-radius: 8px; background: #14171c; }
+.ds-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+.ds-table th, .ds-table td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #262a31; }
+.ds-pick { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0; }
+.ds-answer { margin-top: 8px; }
+.ds-build { padding: 8px 10px; border-radius: 8px; background: #181b21; border: 1px solid #2a2f38; margin-top: 6px; }
+.dsx button.link { background: transparent; border: 0; color: #60a5fa; cursor: pointer; font-size: 12px; padding: 2px 4px; }
+.dsx button.link.danger, .dsx button.ghost.danger { color: #f87171; }
+.dsx button.ghost { background: transparent; border: 1px solid #333842; color: #b9bdc6; }
+.dsx textarea.mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.dsx .ap-limits { grid-template-columns: 1fr 1fr; }
+.dsx .ap-limits input, .dsx .ap-limits select { width: 100%; }
+.dsx textarea, .dsx input { color: #e5e7eb; }

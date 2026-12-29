@@ -83,6 +83,8 @@ const SAFE_CMD = [
 function isSafeCommand(cmd) {
   const c = String(cmd || '').trim();
   if (!c || c.length > 300) return false;
+  // 프로젝트 밖 경로(.., 절대 경로, ~) 금지 — 사내 데이터 폴더 등을 읽지 못하게
+  if (/(^|[\s'"=])(\.\.|\/|~|[A-Za-z]:[\\/])/.test(c.replace(/^\S+/, ''))) return false;
   if (/[;&|`<>]|\$\(|\brm\b|\bdel\b|\bsudo\b|\bcurl\b|\bwget\b|\bshutdown\b|--force|\bpublish\b/.test(c)) return false;
   return SAFE_CMD.some((re) => re.test(c));
 }

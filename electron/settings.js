@@ -107,6 +107,7 @@ const DEFAULTS = {
   monthlyBudgetUsd: 0, // 월 API 예산 (0 = 한도 없음)
   autoReview: false, // 프로젝트 작업 후 짝꿍 리뷰 자동 실행
   reviewerId: 'qa', // 리뷰어 (기본: QA팀장)
+  dataForLocal: true, // 🗄️ 사내 AI가 대화할 때 「참고」로 켠 사내 데이터를 찾아서 근거로 씀
   prMode: true, // 🔀 직원은 PR 작업 폴더에서 일하고, ✅ 합치기 전까지 본 프로젝트는 그대로
   prAutoChecks: true, // 🔀 PR이 올라오면 🧪 자동 검사
   prAutoReview: true, // 🔀 PR이 올라오면 🔁 리뷰어가 리뷰
@@ -168,6 +169,7 @@ function setSettings(patch) {
   next.portalUrl = String(next.portalUrl || '').trim().replace(/\/+$/, '').slice(0, 200);
   if (next.portalUrl && !/^https?:\/\//.test(next.portalUrl)) next.portalUrl = 'https://' + next.portalUrl;
   next.customerAutoTriage = next.customerAutoTriage !== false;
+  next.dataForLocal = next.dataForLocal !== false;
   next.prMode = next.prMode !== false;
   next.prAutoChecks = next.prAutoChecks !== false;
   next.prAutoReview = next.prAutoReview !== false;
