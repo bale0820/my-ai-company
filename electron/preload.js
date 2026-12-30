@@ -273,6 +273,7 @@ contextBridge.exposeInMainWorld('company', {
     openRepo: (projectName) => call('sync:openRepo', { projectName }),
   },
   portal: {
+    connectCode: () => call('ph:connectCode'),
     status: () => call('ph:status'),
     start: () => call('ph:start'),
     stop: () => call('ph:stop'),
@@ -283,6 +284,7 @@ contextBridge.exposeInMainWorld('company', {
     summary: () => call('cust:summary'),
     sync: () => call('cust:sync'),
     test: () => call('cust:test'),
+    applyCode: (code) => call('cust:applyCode', { code }),
     list: () => call('cust:list'),
     get: (id) => call('cust:get', { id }),
     triage: (id) => call('cust:triage', { id }),

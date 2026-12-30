@@ -463,6 +463,7 @@ function LocalHost({ run, busy, onSaved }) {
               {h.publicUrl && <div><span className="muted">🌐 인터넷</span> <b className="code">{h.publicUrl}</b> <button className="link" onClick={() => copy(h.publicUrl)}>복사</button></div>}
             </div>
           )}
+          {h.running && <ShareCode />}
           <div className="row" style={{ gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
             <label className="switch"><input type="checkbox" checked={cfg.portalAutoStart !== false} onChange={(e) => save({ portalAutoStart: e.target.checked })} /><span>프로그램을 켜면 자동으로 켜기</span></label>
             <label className="small">포트 <input style={{ width: 80 }} type="number" defaultValue={cfg.portalPort || 8080} onBlur={(e) => Number(e.target.value) !== cfg.portalPort && save({ portalPort: Number(e.target.value) }, true)} /></label>
@@ -525,8 +526,9 @@ function RemoteServer({ sum, run, busy, onSaved }) {
   }, []);
   return (
     <div>
+      <ConnectCodeBox run={run} busy={busy} onSaved={async () => { await onSaved(); const s = await api.settings.get(); setUrl(s.settings.portalUrl || ''); setHasToken(true); }} />
       <section>
-        <h3>🖥️ 고객 포털 서버</h3>
+        <h3>🖥️ 고객 포털 서버 <span className="small muted">(직접 입력)</span></h3>
         <div className="card">
           <p className="small">고객은 이 서버의 웹 주소로 요청을 보내요. 서버는 24시간 켜 두는 <b>저전력 미니 PC</b>(Intel N100급, 약 6~10W)에 두는 걸 추천해요. 내 PC가 꺼져 있어도 요청이 쌓이고, 켜면 고객팀이 1분마다 가져와요.</p>
           <label className="small">서버 주소</label>
@@ -559,7 +561,7 @@ function RemoteServer({ sum, run, busy, onSaved }) {
           </div>
           <p className="small" style={{ marginTop: 10 }}><b>또는 GitHub에서 바로 설치</b> (서버에서 명령 3줄):</p>
           <pre className="logbox">{'git clone https://github.com/bale0820/myco-portal.git\ncd myco-portal\n./portal.sh install'}</pre>
-          <p className="hint">설치가 끝나면 나오는 서버 주소와 관리자 토큰을 위 칸에 넣으세요. 비공개 저장소라 clone할 때 GitHub 토큰(읽기 전용)이 필요해요. 내 PC의 portal-data는 <code>./portal.sh restore 폴더</code>로 옮겨요.</p>
+          <p className="hint">설치가 끝나면 <b>🔗 연결 코드</b>가 나와요. 맨 위 「연결 코드 붙여넣기」에 통째로 넣으면 끝이에요 (나중에 다시 보기: <code>./portal.sh connect</code>). 밖에서도 노트북으로 쓰려면 <code>./portal.sh tunnel</code> (계정 없이 바로). 비공개 저장소라 clone할 때 GitHub 토큰(읽기 전용)이 필요해요. 내 PC의 portal-data는 <code>./portal.sh restore 폴더</code>로 옮겨요.</p>
           <div className="server-steps small">
             <div><b>1</b> 미니 PC에 Ubuntu Server 설치 · 고정 IP</div>
             <div><b>2</b> Docker 설치</div>
@@ -569,6 +571,62 @@ function RemoteServer({ sum, run, busy, onSaved }) {
           </div>
         </div>
       </section>
+    </div>
+  );
+}
+
+// 🔗 노트북 작업 프로그램에서: 서버의 연결 코드 붙여넣기 → 주소·토큰 저장 + 연결 확인
+function ConnectCodeBox({ run, busy, onSaved }) {
+  const [code, setCode] = useState('');
+  const [res, setRes] = useState(null);
+  return (
+    <section>
+      <h3>🔗 연결 코드 붙여넣기 <span className="small muted">(가장 쉬운 방법)</span></h3>
+      <div className="card">
+        <p className="small" style={{ marginTop: 0 }}>서버에서 설치가 끝나면(또는 <code>./portal.sh connect</code>) 나오는 <b>MYCO1-</b>로 시작하는 한 줄을 붙여 넣으세요. 서버 주소와 관리자 토큰이 한 번에 저장되고 바로 연결을 확인해요.</p>
+        <div className="row" style={{ gap: 6 }}>
+          <input type="password" style={{ flex: 1 }} value={code} placeholder="MYCO1-eyJ2Ijox…" onChange={(e) => { setCode(e.target.value); setRes(null); }} />
+          <button disabled={!!busy || !/MYCO1-/.test(code)} onClick={() => run('code', async () => {
+            const r = await api.cust.applyCode(code.trim());
+            setRes(r);
+            if (r.ok) setCode('');
+            await onSaved();
+          })}>{busy === 'code' ? '⏳ 연결 중...' : '🔗 연결'}</button>
+        </div>
+        {res && (res.ok
+          ? <div className="sync-ok small">✅ 「{res.name}」에 연결됐어요 · {res.url} · 고객 {res.test.customers}명 · 요청 {res.test.requests}건{res.insecure ? ' · ⚠️ 암호화 안 된 http 주소예요. 밖에서 쓸 땐 서버에서 ./portal.sh tunnel 로 https 주소를 쓰세요' : ''}</div>
+          : <div className="sync-error small">⚠️ 설정은 저장했지만 서버에 연결하지 못했어요: {res.error || '응답 없음'}<br />확인할 것: 서버가 켜져 있나요? · 집 밖이라면 http://192.168… 주소는 안 돼요 → 서버에서 <code>./portal.sh tunnel</code> 후 새 코드 · 임시 주소(trycloudflare)는 서버를 다시 켜면 바뀌어요 → <code>./portal.sh connect</code>로 새 코드</div>)}
+        <p className="hint">코드에는 관리자 토큰이 들어 있어요. 채팅·메신저·메일로 보내지 말고 직접 옮기세요 (USB, 직접 입력 등). 저장된 토큰은 Windows 보안 저장소에 암호화돼요.</p>
+      </div>
+    </section>
+  );
+}
+
+// ▶ 이 PC에서 포털을 켰을 때: 노트북에 붙여 넣을 연결 코드
+function ShareCode() {
+  const [c, setC] = useState(null);
+  const [show, setShow] = useState(false);
+  const [err, setErr] = useState('');
+  return (
+    <div className="card small" style={{ marginTop: 10 }}>
+      <div className="spread">
+        <b>🔗 노트북에서 연결하기</b>
+        <button className="ghost small" onClick={async () => { try { setC(await api.portal.connectCode()); setErr(''); } catch (e) { setErr(cleanError(e)); } }}>{c ? '🔄 새로 만들기' : '연결 코드 만들기'}</button>
+      </div>
+      {err && <div className="hint warn-text">⚠️ {err}</div>}
+      {c && (
+        <>
+          <div className="row" style={{ gap: 6, marginTop: 6 }}>
+            <input readOnly type={show ? 'text' : 'password'} style={{ flex: 1 }} value={c.code} onFocus={(e) => e.target.select()} />
+            <button className="link small" onClick={() => setShow(!show)}>{show ? '숨기기' : '보기'}</button>
+            <button className="small" onClick={() => { navigator.clipboard.writeText(c.code); }}>📋 복사</button>
+          </div>
+          <div className="hint">노트북의 My AI Company → 🤝 고객 → 서버 → 🖥️ 다른 서버에 연결 → 「🔗 연결 코드 붙여넣기」에 넣으세요.
+            {c.scope === 'lan' && ' ℹ️ 같은 와이파이에서만 되는 주소예요. 밖에서도 쓰려면 아래 🌐 인터넷 공개를 켠 뒤 새로 만드세요.'}
+            {c.scope === 'this-pc' && ' ⚠️ 이 PC에서만 되는 주소예요. 와이파이에 연결돼 있는지 확인하세요.'}
+            {' '}⚠️ 관리자 토큰이 들어 있어요. 메신저로 보내지 마세요.</div>
+        </>
+      )}
     </div>
   );
 }

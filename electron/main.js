@@ -543,6 +543,26 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
   return out;
 });
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
+// 🔗 연결 코드: 붙여 넣으면 서버 주소·관리자 토큰을 저장하고 바로 연결 확인
+handle('cust:applyCode', async ({ code }) => {
+  const c = require('./connectcode').decode(code);
+  settings.setSettings({ portalMode: 'remote', portalUrl: c.url });
+  settings.saveValue('MYCO_PORTAL_TOKEN', c.token);
+  customers.setUrlChanged();
+  let test = null;
+  let error = '';
+  try { test = await customers.testConnection(); } catch (err) { error = err.message; }
+  return { ok: !!test, url: c.url, name: c.name, insecure: c.insecure, test, error };
+});
+// 이 PC에서 포털을 켰을 때: 노트북에 붙여 넣을 연결 코드
+handle('ph:connectCode', () => {
+  const h = portalHost.status();
+  if (!h.running) throw new Error('먼저 ▶ 켜기로 포털을 켜세요');
+  const url = portalHost.shareUrl();
+  const token = process.env.MYCO_PORTAL_TOKEN || '';
+  if (!token) throw new Error('관리자 토큰이 아직 없어요. 포털을 다시 켜 주세요');
+  return { code: require('./connectcode').encode({ url, token, name: settings.getSettings().portalName || '고객 포털' }), url, scope: /^https:/.test(url) ? 'internet' : /127\.0\.0\.1|localhost/.test(url) ? 'this-pc' : 'lan' };
+});
 
 
 // 🗄️ 사내 데이터 + 🔒 비밀 자료로 만들기 (데이터는 사내 AI만 봄)
