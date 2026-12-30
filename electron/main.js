@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['papertrade-changed', 'lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -557,6 +557,19 @@ async function applyConnectCode(code, urlOverride) {
 }
 handle('cust:applyCode', ({ code }) => applyConnectCode(code));
 
+// 📈 모의투자 (실제 시세 · 가상 계좌 · 실제 주문 없음)
+const papertrade = require('./papertrade');
+handle('pt:summary', () => papertrade.summary());
+handle('pt:start', () => papertrade.start());
+handle('pt:stop', () => papertrade.stop());
+handle('pt:tick', async () => { await papertrade.tick(); return papertrade.summary(); });
+handle('pt:add', ({ deptId, name, strategy }) => papertrade.addAccount(deptId, { name, strategy }));
+handle('pt:set', ({ deptId, patch }) => papertrade.setAccount(deptId, patch || {}));
+handle('pt:reset', ({ deptId }) => papertrade.resetAccount(deptId));
+handle('pt:remove', ({ deptId }) => papertrade.removeAccount(deptId));
+handle('pt:settings', (p) => papertrade.setSettings(p || {}));
+handle('pt:markets', () => papertrade.markets());
+
 // 🧪 실험실 (Docker 격리 공간)
 const lab = require('./lab');
 handle('lab:check', () => lab.check());
@@ -806,6 +819,16 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  papertrade.init({
+    dataDir: COMPANY_DIR, bus: company.bus,
+    // 🧠 AI 전략: 그 부서의 첫 번째 직원(부서장)이 판단
+    decide: async (deptId, prompt) => {
+      const d = company.listDepartments().find((x) => x.id === deptId);
+      const agent = company.findAgent(d?.memberIds?.[0]);
+      if (!agent) throw new Error('부서에 직원이 없어요');
+      return (await company.ask(agent, prompt, 600)).text;
+    },
+  });
   lab.init({ dataDir: COMPANY_DIR, getSettings: settings.getSettings, bus: company.bus, platform: process.env.MYCO_TEST_PLATFORM || undefined });
   homeserver.init({ platform: process.env.MYCO_TEST_PLATFORM || undefined, portalDir: PORTAL_DIR, bus: company.bus, getSettings: settings.getSettings, setSettings: (p) => settings.setSettings(p), applyCode: applyConnectCode, app });
   homeserver.boot();

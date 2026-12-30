@@ -826,3 +826,14 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .lab-wrap .lab-item { background: #121821; border: 1px solid #2b3440; color: #e5e7eb; border-radius: 8px; padding: 8px; }
 .lab-wrap .lab-item.on { border-color: #60a5fa; background: #16233a; }
 .lab-wrap .spread { display: flex; justify-content: space-between; align-items: center; }
+
+/* 📈 모의투자 */
+.trade-wrap input, .trade-wrap select { background: #0f141b; color: #e5e7eb; border: 1px solid #2b3440; border-radius: 6px; padding: 5px 8px; }
+.trade-wrap .spread { display: flex; justify-content: space-between; align-items: center; }
+.trade-table { border-collapse: collapse; }
+.trade-table th { text-align: left; color: #94a3b8; font-weight: 500; padding: 4px 6px; border-bottom: 1px solid #2b3440; }
+.trade-table td { padding: 6px; border-bottom: 1px solid rgba(127,127,127,.12); }
+.trade-table tbody tr:hover td { background: rgba(96,165,250,.05); }
+.trade-detail { background: #0f141b; border-radius: 8px; padding: 10px; }
+.trade-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; align-items: end; }
+.trade-set label { display: flex; flex-direction: column; gap: 3px; color: #94a3b8; }
