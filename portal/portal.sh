@@ -2,7 +2,9 @@
 # My AI Company 고객 포털 — 온프레미스 서버 관리 스크립트
 #
 #   ./portal.sh install            처음 설치 (Docker 자동 설치 → 토큰 생성 → 실행)
-#   ./portal.sh tunnel <토큰>      🌐 Cloudflare Tunnel로 인터넷 공개 (공유기 포트 안 열어도 됨)
+#   ./portal.sh tunnel             🌐 계정 없이 바로 인터넷 공개 (임시 https 주소, 켤 때마다 바뀜)
+#   ./portal.sh tunnel <토큰>      🌐 Cloudflare Tunnel로 고정 주소 공개 (공유기 포트 안 열어도 됨)
+#   ./portal.sh connect            🔗 노트북 작업 프로그램에 붙여 넣을 「연결 코드」 보기
 #   ./portal.sh status             상태·주소 보기
 #   ./portal.sh token              관리자 토큰 다시 보기 (My AI Company에 붙여 넣을 값)
 #   ./portal.sh update             최신 코드 받고 다시 켜기 (데이터·설정 유지)
@@ -36,7 +38,8 @@ dk() {
 }
 compose() {
   local profile=()
-  if env_get CLOUDFLARE_TUNNEL_TOKEN | grep -q .; then profile=(--profile tunnel); fi
+  if [ -n "$(env_get CLOUDFLARE_TUNNEL_TOKEN)" ]; then profile=(--profile tunnel);
+  elif [ "$(env_get QUICK_TUNNEL)" = "1" ]; then profile=(--profile quicktunnel); fi
   dk compose "${profile[@]}" "$@"
 }
 
@@ -57,7 +60,41 @@ env_set() {
 }
 
 port() { local p; p="$(env_get PORT)"; echo "${p:-8080}"; }
-lan_ip() { hostname -I 2>/dev/null | awk '{print $1}'; }
+is_wsl() { grep -qi microsoft /proc/version 2>/dev/null; }
+# 같은 와이파이의 다른 PC가 쓸 주소: WSL2면 Windows 쪽 IP (WSL 안쪽 172.x는 밖에서 못 씀)
+lan_ip() {
+  local ip=""
+  if is_wsl && command -v powershell.exe >/dev/null 2>&1; then
+    ip="$(powershell.exe -NoProfile -Command '(Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway -ne $null -and $_.NetAdapter.Status -eq "Up" } | Select-Object -First 1).IPv4Address.IPAddress' 2>/dev/null | tr -d '\r' | head -n1)"
+  fi
+  [ -n "$ip" ] || ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  echo "$ip"
+}
+# 🔗 연결 코드: MYCO1- + base64url({"v":1,"u":주소,"t":토큰,"n":이름})
+#    노트북 작업 프로그램에 붙여 넣으면 주소·토큰이 한 번에 들어간다
+json_str() { printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'; }
+connect_code() {
+  local url="$1" t name
+  t="$(env_get ADMIN_TOKEN)"
+  name="$(env_get PORTAL_NAME)"
+  printf 'MYCO1-%s' "$(printf '{"v":1,"u":"%s","t":"%s","n":"%s"}' "$(json_str "$url")" "$(json_str "$t")" "$(json_str "${name:-고객 포털}")" | base64 | tr -d '\n' | tr '+/' '-_' | tr -d '=')"
+}
+best_url() {
+  local public
+  public="$(env_get PUBLIC_URL)"
+  echo "${public:-http://$(lan_ip):$(port)}"
+}
+# 임시 터널이 켜져 있으면 지금 주소를 cloudflared 기록에서 찾아 PUBLIC_URL로
+refresh_quick_url() {
+  [ "$(env_get QUICK_TUNNEL)" = "1" ] || return 0
+  local url="" _
+  for _ in $(seq 1 30); do
+    url="$(compose logs quicktunnel 2>/dev/null | grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' | tail -n1 || true)"
+    [ -n "$url" ] && break
+    sleep 2
+  done
+  if [ -n "$url" ]; then env_set PUBLIC_URL "$url"; else c_warn "⚠️ 임시 터널 주소를 아직 못 찾았어요. 잠시 뒤 ./portal.sh connect 를 다시 실행하세요."; fi
+}
 
 need_docker() {
   if command -v docker >/dev/null 2>&1 && dk compose version >/dev/null 2>&1; then return; fi
@@ -93,12 +130,31 @@ show_token() {
   local t
   t="$(env_get ADMIN_TOKEN)"
   [ -n "$t" ] || die "아직 설치 전이에요. ./portal.sh install 을 먼저 실행하세요."
-  c_ok "🔑 My AI Company → 🤝 고객 → ⚙️ 서버 연결 → 🖥️ 다른 서버에 연결 에 아래 두 값을 넣으세요"
-  local public
-  public="$(env_get PUBLIC_URL)"
-  echo "   서버 주소:    ${public:-http://$(lan_ip):$(port)}"
+  c_ok "🔑 직접 넣을 때: 서버 주소와 관리자 토큰 (보통은 ./portal.sh connect 의 연결 코드 하나면 돼요)"
+  echo "   서버 주소:    $(best_url)"
   echo "   관리자 토큰:  $t"
   c_warn "   ⚠️ 토큰은 모든 고객 데이터의 열쇠예요. 채팅·메신저에 붙여 넣지 마세요."
+}
+
+show_connect() {
+  [ -n "$(env_get ADMIN_TOKEN)" ] || die "아직 설치 전이에요. ./portal.sh install 을 먼저 실행하세요."
+  refresh_quick_url
+  local url
+  url="$(best_url)"
+  echo
+  c_ok "🔗 연결 코드 — 노트북의 My AI Company → 🤝 고객 → 서버 → 「🔗 연결 코드 붙여넣기」에 통째로 붙여 넣으세요"
+  echo
+  connect_code "$url"
+  echo
+  echo
+  echo "   주소: $url"
+  case "$url" in
+    https://*.trycloudflare.com) c_warn "   ℹ️ 임시 주소예요. 서버를 다시 켜면 바뀌어요 → 그때 ./portal.sh connect 로 새 코드 (고정 주소: ./portal.sh tunnel <토큰>)" ;;
+    https://*) echo "   ✅ 인터넷 주소라 노트북을 밖에서 써도 연결돼요" ;;
+    *) c_warn "   ℹ️ 같은 와이파이 안에서만 되는 주소예요. 밖에서도 쓰려면: ./portal.sh tunnel  (계정 없이 바로)"
+       if is_wsl; then c_warn "   ℹ️ WSL2예요: 다른 PC에서 안 되면 Windows 방화벽에서 포트 $(port) 허용이 필요해요 (터널을 쓰면 필요 없음)"; fi ;;
+  esac
+  c_warn "   ⚠️ 이 코드에는 관리자 토큰이 들어 있어요. 채팅·메신저·메일로 보내지 말고, 내 노트북에 직접 옮기세요."
 }
 
 cmd_install() {
@@ -106,7 +162,9 @@ cmd_install() {
   need_docker
 
   if [ ! -f "$ENV_FILE" ]; then
-    cp .env.example "$ENV_FILE"
+    if [ -f .env.example ]; then cp .env.example "$ENV_FILE"; else
+      printf 'ADMIN_TOKEN=\nPORT=8080\nPUBLIC_URL=\nPORTAL_NAME=My AI Company 고객 포털\nCOOKIE_SECURE=true\nOPEN_SIGNUP=false\nMAX_FILE_MB=20\nBACKUP_KEEP_DAYS=14\nCLOUDFLARE_TUNNEL_TOKEN=\n' >"$ENV_FILE"
+    fi
     chmod 600 "$ENV_FILE"
     env_set ADMIN_TOKEN "$(openssl rand -base64 36 | tr '+/' '-_' | tr -d '=\n')"
     env_set COOKIE_SECURE false
@@ -131,19 +189,26 @@ cmd_install() {
     c_err "⚠️ 60초 안에 응답이 없어요. 기록을 확인하세요: ./portal.sh logs"
   fi
   show_urls
-  show_token
+  show_connect
   echo
-  echo "다음 단계: 밖에서도 접속하려면  ./portal.sh tunnel <Cloudflare 터널 토큰>  (README 5단계)"
+  echo "다음 단계: 밖에서도 노트북으로 쓰려면  ./portal.sh tunnel  (계정 없이 바로)  또는  ./portal.sh tunnel <Cloudflare 터널 토큰>  (고정 주소)"
 }
 
 cmd_tunnel() {
   local token="${1:-}" url="${2:-}"
   [ -f "$ENV_FILE" ] || die "먼저 ./portal.sh install 을 실행하세요."
-  if [ -z "$token" ]; then
-    [ -t 0 ] || die "사용법: ./portal.sh tunnel <터널 토큰> [https://portal.내도메인.com]"
-    read -r -s -p "Cloudflare 터널 토큰 (입력해도 화면에 안 보여요): " token; echo
+  if [ -z "$token" ] || [ "$token" = "quick" ]; then
+    # 계정 없이 임시 https 주소
+    env_set QUICK_TUNNEL 1
+    env_set CLOUDFLARE_TUNNEL_TOKEN ""
+    env_set COOKIE_SECURE true
+    env_set PUBLIC_URL ""
+    compose up -d --build --remove-orphans
+    c_ok "✅ 임시 인터넷 주소를 켰어요 (계정 필요 없음, 서버를 다시 켜면 주소가 바뀜)"
+    show_connect
+    return
   fi
-  [ -n "$token" ] || die "토큰이 비었어요."
+  env_set QUICK_TUNNEL 0
   if [ -z "$url" ] && [ -t 0 ]; then read -r -p "공개 주소 (예: https://portal.내도메인.com): " url || true; fi
   env_set CLOUDFLARE_TUNNEL_TOKEN "$token"
   env_set COOKIE_SECURE true
@@ -151,9 +216,10 @@ cmd_tunnel() {
     case "$url" in https://*) ;; *) url="https://${url#http://}" ;; esac
     env_set PUBLIC_URL "$url"
   fi
-  compose up -d --build
+  compose up -d --build --remove-orphans
   c_ok "✅ 인터넷 공개를 켰어요. Cloudflare의 Public Hostname 서비스는 http://portal:8080 으로 지정하세요."
   show_urls
+  show_connect
 }
 
 cmd_status() {
@@ -208,11 +274,12 @@ case "${1:-help}" in
   tunnel) shift; cmd_tunnel "${1:-}" "${2:-}" ;;
   status) cmd_status ;;
   token) show_token ;;
+  connect) show_connect ;;
   update) cmd_update ;;
   logs) compose logs -f --tail 100 ;;
   backup) shift; cmd_backup "${1:-}" ;;
   restore) shift; cmd_restore "${1:-}" ;;
   stop) compose stop && c_ok "⏹ 껐어요 (./portal.sh start 로 다시 켜기)" ;;
-  start) compose up -d && wait_healthy && c_ok "▶ 켰어요" ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' ;;
+  start) compose up -d && wait_healthy && c_ok "▶ 켰어요" && refresh_quick_url ;;
+  *) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

@@ -236,6 +236,21 @@ contextBridge.exposeInMainWorld('company', {
     maskError: (log, ids) => call('sec:maskError', { log, ids }),
     openDir: (dir) => call('sec:openDir', { dir }),
   },
+  home: {
+    check: () => call('hs:check'),
+    installWsl: () => call('hs:installWsl'),
+    install: (opts) => call('hs:install', opts),
+    tunnel: () => call('hs:tunnel'),
+    code: () => call('hs:code'),
+    status: () => call('hs:status'),
+    update: () => call('hs:update'),
+    restart: () => call('hs:restart'),
+    sleepOff: (on) => call('hs:sleepOff', { on }),
+    autoStart: (on) => call('hs:autoStart', { on }),
+    keepAlive: (on) => call('hs:keepAlive', { on }),
+    logs: () => call('hs:logs'),
+    platform: process.env.MYCO_TEST_PLATFORM || process.platform, // 테스트용 덮어쓰기 (개발 전용)
+  },
   autopilot: {
     list: () => call('ap:list'),
     plan: (opts) => call('ap:plan', opts),

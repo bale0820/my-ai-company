@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -544,16 +544,33 @@ handle('cust:exportServer', async ({ portalName, newToken }) => {
 });
 handle('cust:configChanged', () => { customers.setUrlChanged(); return customers.summary(); });
 // 🔗 연결 코드: 붙여 넣으면 서버 주소·관리자 토큰을 저장하고 바로 연결 확인
-handle('cust:applyCode', async ({ code }) => {
+async function applyConnectCode(code, urlOverride) {
   const c = require('./connectcode').decode(code);
+  if (urlOverride) c.url = urlOverride;
   settings.setSettings({ portalMode: 'remote', portalUrl: c.url });
   settings.saveValue('MYCO_PORTAL_TOKEN', c.token);
   customers.setUrlChanged();
   let test = null;
   let error = '';
   try { test = await customers.testConnection(); } catch (err) { error = err.message; }
-  return { ok: !!test, url: c.url, name: c.name, insecure: c.insecure, test, error };
-});
+  return { ok: !!test, url: c.url, name: c.name, insecure: c.insecure && !urlOverride, test, error };
+}
+handle('cust:applyCode', ({ code }) => applyConnectCode(code));
+
+// 🏠 집 PC를 서버로 (버튼만으로 설치·관리)
+const homeserver = require('./homeserver');
+handle('hs:check', () => homeserver.check());
+handle('hs:installWsl', () => homeserver.installWsl());
+handle('hs:install', (opts) => homeserver.install(opts || {}));
+handle('hs:tunnel', () => homeserver.tunnel());
+handle('hs:code', () => homeserver.connectCode());
+handle('hs:status', () => homeserver.status());
+handle('hs:update', () => homeserver.update());
+handle('hs:restart', () => homeserver.restart());
+handle('hs:sleepOff', ({ on }) => homeserver.setSleepOff(!!on));
+handle('hs:autoStart', ({ on }) => homeserver.setAutoStart(!!on));
+handle('hs:keepAlive', ({ on }) => { settings.setSettings({ homeKeepAlive: !!on }); return homeserver.keepAlive(!!on); });
+handle('hs:logs', () => homeserver.logs());
 // 이 PC에서 포털을 켰을 때: 노트북에 붙여 넣을 연결 코드
 handle('ph:connectCode', () => {
   const h = portalHost.status();
@@ -765,6 +782,8 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  homeserver.init({ platform: process.env.MYCO_TEST_PLATFORM || undefined, portalDir: PORTAL_DIR, bus: company.bus, getSettings: settings.getSettings, setSettings: (p) => settings.setSettings(p), applyCode: applyConnectCode, app });
+  homeserver.boot();
   // 🧑‍🏫 자동 학습: 새 데이터 → 정답 만들기, 매주 학습 (도는 동안 잠들지 않게)
   trainer.init({ companyDir: COMPANY_DIR, datastore, localAI: { chat: (a) => localAI.chat(a), importModel: (f, l) => localAI.importModel(f, l), installedModels: () => localAI.installedModels(), defaultModel: () => localAI.defaultModel() }, bus: company.bus, getSettings: settings.getSettings, saveSettings: (p) => settings.setSettings(p) });
   company.bus.on('datastore-added', ({ ids }) => trainer.onDataAdded(ids).catch(() => {}));
@@ -940,6 +959,7 @@ app.on('before-quit', () => {
   market.stopAll(); // 실행 중인 마켓 앱 정리
   require('./local-ai').stopAll(); // 내장 사내 AI 엔진 끄기
   loops.stopAll();
+  try { require('./homeserver').stopAll(); } catch {}
   game.stop();
   portalHost.stopAll(); // 고객 포털·터널 끄기
 });

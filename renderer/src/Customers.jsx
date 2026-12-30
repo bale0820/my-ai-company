@@ -393,7 +393,9 @@ function People({ sum, run, busy }) {
 function Server({ sum, run, busy, onSaved }) {
   const [mode, setMode] = useState(sum?.mode || 'local');
   useEffect(() => { if (sum?.mode) setMode(sum.mode); }, [sum?.mode]);
+  const [home, setHome] = useState(false);
   async function switchMode(m) {
+    setHome(false);
     setMode(m);
     await api.settings.set({ portalMode: m });
     await onSaved();
@@ -402,9 +404,10 @@ function Server({ sum, run, busy, onSaved }) {
     <div>
       <div className="seg-mini" style={{ margin: '4px 0 10px' }}>
         <button className={mode === 'local' ? 'on' : ''} onClick={() => switchMode('local')}>▶ 이 PC에서 실행 (바로 시작)</button>
-        <button className={mode === 'remote' ? 'on' : ''} onClick={() => switchMode('remote')}>🖥️ 다른 서버에 연결</button>
+        <button className={mode === 'remote' && !home ? 'on' : ''} onClick={() => { setHome(false); switchMode('remote'); }}>🖥️ 다른 서버에 연결</button>
+        {api.home?.platform === 'win32' && <button className={home ? 'on' : ''} onClick={() => setHome(true)}>🏠 이 PC를 서버로 (버튼 설치)</button>}
       </div>
-      {mode === 'local' ? <LocalHost run={run} busy={busy} onSaved={onSaved} /> : <RemoteServer sum={sum} run={run} busy={busy} onSaved={onSaved} />}
+      {home ? <HomeServer onSaved={onSaved} /> : mode === 'local' ? <LocalHost run={run} busy={busy} onSaved={onSaved} /> : <RemoteServer sum={sum} run={run} busy={busy} onSaved={onSaved} />}
     </div>
   );
 }
@@ -626,6 +629,112 @@ function ShareCode() {
             {c.scope === 'this-pc' && ' ⚠️ 이 PC에서만 되는 주소예요. 와이파이에 연결돼 있는지 확인하세요.'}
             {' '}⚠️ 관리자 토큰이 들어 있어요. 메신저로 보내지 마세요.</div>
         </>
+      )}
+    </div>
+  );
+}
+
+// 🏠 이 PC(Windows)를 24시간 서버로: WSL2 + Docker 위에 고객 포털을 버튼으로 설치·관리
+function HomeServer({ onSaved }) {
+  const [c, setC] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const [log, setLog] = useState([]);
+  const [code, setCode] = useState('');
+  const [show, setShow] = useState(false);
+  const [name, setName] = useState('');
+  const logRef = useRef(null);
+  async function load() { try { setC(await api.home.check()); } catch (e) { setErr(cleanError(e)); } }
+  useEffect(() => {
+    load();
+    api.home.logs().then(setLog).catch(() => {});
+    const off1 = api.on('homeserver-log', ({ line }) => setLog((l) => [...l, ...String(line).split('\n').filter((x) => x.trim())].slice(-200)));
+    const off2 = api.on('homeserver-changed', () => load());
+    return () => { off1?.(); off2?.(); };
+  }, []);
+  useEffect(() => { if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight; }, [log]);
+  async function act(label, fn, after) {
+    setBusy(label); setErr(''); setMsg('');
+    try {
+      const r = await fn();
+      if (r?.code) setCode(r.code);
+      if (r?.message) setMsg(r.message);
+      if (after) after(r);
+      await load();
+      await onSaved?.();
+    } catch (e) { setErr(cleanError(e)); } finally { setBusy(''); }
+  }
+  if (!c) return <div className="card small">⏳ 이 PC를 확인하는 중...</div>;
+  const step = (ok, text, btn) => (
+    <div className="spread" style={{ padding: '6px 0', borderBottom: '1px solid rgba(127,127,127,.18)' }}>
+      <span>{ok === true ? '✅' : ok === false ? '⬜' : 'ℹ️'} {text}</span>{btn}
+    </div>
+  );
+  const dis = !!busy || !!c.busy;
+  return (
+    <div>
+      <div className="card small">
+        <p style={{ marginTop: 0 }}>이 PC를 고객 포털 <b>서버</b>로 써요. 버튼만 누르면 WSL(Ubuntu) 안에 Docker로 설치하고, 이 프로그램은 자동으로 연결돼요. 노트북엔 아래 <b>🔗 연결 코드</b>만 넣으면 돼요.</p>
+        {step(c.wsl && c.distros.length > 0, <>WSL (Ubuntu) {c.distro ? <span className="muted">· {c.distro}</span> : ''}</>,
+          !(c.wsl && c.distros.length) && <button className="small" disabled={dis} onClick={() => act('wsl', api.home.installWsl)}>WSL 설치</button>)}
+        {step(c.docker === 'ok' ? true : c.distro ? null : false,
+          c.docker === 'ok' ? 'Docker 준비됨' : c.dockerDesktop ? 'Docker Desktop이 꺼져 있어요 → 켜거나, 그냥 설치를 누르면 WSL 안에 Docker를 따로 설치해요' : 'Docker 없음 → 설치를 누르면 자동으로 설치해요')}
+        {step(c.installed, c.installed ? (c.running ? '서버 설치됨 · 🟢 켜져 있어요' : '서버 설치됨 · 🔴 꺼져 있어요') : '서버 설치',
+          c.installed
+            ? <span className="row" style={{ gap: 4 }}>
+                {!c.running && <button className="small" disabled={dis} onClick={() => act('restart', api.home.restart)}>▶ 켜기</button>}
+                <button className="ghost small" disabled={dis} onClick={() => act('update', api.home.update)}>⬆️ 업데이트</button>
+              </span>
+            : null)}
+        {!c.installed && c.distro && (
+          <div className="row" style={{ gap: 6, marginTop: 8 }}>
+            <input style={{ flex: 1 }} value={name} placeholder="고객에게 보일 이름 (예: 효진 소프트 고객 포털)" onChange={(e) => setName(e.target.value)} />
+            <button disabled={dis} onClick={() => act('install', () => api.home.install({ name: name.trim() }))}>{busy === 'install' ? '⏳ 설치 중... (3~10분)' : '🚀 서버 설치'}</button>
+          </div>
+        )}
+        {msg && <div className="sync-ok small" style={{ marginTop: 8 }}>{msg}</div>}
+        {err && <div className="sync-error small" style={{ marginTop: 8 }}>⚠️ {err}</div>}
+      </div>
+
+      {c.installed && (
+        <div className="card small" style={{ marginTop: 10 }}>
+          <div className="spread">
+            <b>🔗 노트북 연결 코드</b>
+            <span className="row" style={{ gap: 4 }}>
+              <button className="ghost small" disabled={dis} onClick={() => act('code', api.home.code)}>{busy === 'code' ? '⏳' : code ? '🔄 다시 보기' : '코드 보기'}</button>
+              <button className="small" disabled={dis} onClick={() => act('tunnel', api.home.tunnel)}>{busy === 'tunnel' ? '⏳ 여는 중...' : '🌐 밖에서도 쓰기 (인터넷 공개)'}</button>
+            </span>
+          </div>
+          {code && (
+            <>
+              <div className="row" style={{ gap: 6, marginTop: 6 }}>
+                <input readOnly type={show ? 'text' : 'password'} style={{ flex: 1 }} value={code} onFocus={(e) => e.target.select()} />
+                <button className="link small" onClick={() => setShow(!show)}>{show ? '숨기기' : '보기'}</button>
+                <button className="small" onClick={() => navigator.clipboard.writeText(code)}>📋 복사</button>
+              </div>
+              <div className="hint">노트북: 🤝 고객 → 서버 연결 → 🖥️ 다른 서버에 연결 → 「🔗 연결 코드 붙여넣기」. 주소가 http://192.168…이면 집 와이파이에서만 돼요 → 🌐 밖에서도 쓰기를 누르고 새 코드를 쓰세요. ⚠️ 관리자 토큰이 들어 있어요. 메신저로 보내지 마세요.</div>
+            </>
+          )}
+        </div>
+      )}
+
+      <div className="card small" style={{ marginTop: 10 }}>
+        <b>⚙️ 24시간 켜 두기</b>
+        {step(c.sleepOff, '전원 연결 시 절전 안 함',
+          <button className="ghost small" disabled={dis} onClick={() => act('sleep', () => api.home.sleepOff(!c.sleepOff))}>{c.sleepOff ? '되돌리기' : '절전 끄기'}</button>)}
+        {step(c.autoStart, 'Windows에 로그인하면 이 프로그램 자동 실행',
+          <button className="ghost small" disabled={dis} onClick={() => act('auto', () => api.home.autoStart(!c.autoStart))}>{c.autoStart ? '끄기' : '켜기'}</button>)}
+        {step(c.keepAlive, 'WSL 깨워 두기 (프로그램이 켜져 있는 동안 서버가 잠들지 않게)',
+          <button className="ghost small" disabled={dis || !c.distro} onClick={() => act('keep', () => api.home.keepAlive(!c.keepAlive))}>{c.keepAlive ? '끄기' : '켜기'}</button>)}
+        <p className="hint">PC가 켜져 있고 로그인돼 있으면 서버가 돌아요. 설치 후 PC를 다시 켜도 Docker가 서버를 자동으로 다시 켜요.</p>
+      </div>
+
+      {log.length > 0 && (
+        <div className="card small" style={{ marginTop: 10 }}>
+          <div className="spread"><b>📜 진행 기록</b><button className="link small" onClick={() => navigator.clipboard.writeText(log.join('\n'))}>📋 복사</button></div>
+          <pre ref={logRef} style={{ maxHeight: 220, overflow: 'auto', background: '#111', color: '#ddd', padding: 8, borderRadius: 6, whiteSpace: 'pre-wrap', fontSize: 11 }}>{log.join('\n')}</pre>
+        </div>
       )}
     </div>
   );
