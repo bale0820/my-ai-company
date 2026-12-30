@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -557,6 +557,30 @@ async function applyConnectCode(code, urlOverride) {
 }
 handle('cust:applyCode', ({ code }) => applyConnectCode(code));
 
+// 🧪 실험실 (Docker 격리 공간)
+const lab = require('./lab');
+handle('lab:check', () => lab.check());
+handle('lab:list', () => lab.list());
+handle('lab:images', () => lab.IMAGES);
+handle('lab:create', (o) => lab.create(o || {}));
+handle('lab:start', ({ id }) => lab.start(id));
+handle('lab:stop', ({ id }) => lab.stop(id));
+handle('lab:remove', ({ id }) => lab.remove(id));
+handle('lab:reset', ({ id }) => lab.reset(id));
+handle('lab:network', ({ id, on }) => lab.setNetwork(id, !!on));
+handle('lab:exec', ({ id, command }) => lab.exec(id, command));
+handle('lab:files', ({ id, path: p }) => lab.listFiles(id, p));
+handle('lab:read', ({ id, path: p }) => lab.readFile(id, p));
+handle('lab:clone', ({ id, url }) => lab.cloneRepo(id, url));
+handle('lab:import', async ({ id }) => {
+  const r = await require('electron').dialog.showOpenDialog(BrowserWindow.getAllWindows()[0], { title: '실험실에 넣을 파일', properties: ['openFile'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  return lab.importFile(id, r.filePaths[0]);
+});
+handle('lab:export', async ({ id, path: p }) => { const r = await lab.exportFile(id, p); shell.showItemInFolder(r.path); return r; });
+handle('lab:ask', ({ id, agentId, message }) => company.labWork(id, agentId, message));
+handle('lab:stopAgent', ({ id }) => company.labStop(id));
+
 // 🏠 집 PC를 서버로 (버튼만으로 설치·관리)
 const homeserver = require('./homeserver');
 handle('hs:check', () => homeserver.check());
@@ -782,6 +806,7 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  lab.init({ dataDir: COMPANY_DIR, getSettings: settings.getSettings, bus: company.bus, platform: process.env.MYCO_TEST_PLATFORM || undefined });
   homeserver.init({ platform: process.env.MYCO_TEST_PLATFORM || undefined, portalDir: PORTAL_DIR, bus: company.bus, getSettings: settings.getSettings, setSettings: (p) => settings.setSettings(p), applyCode: applyConnectCode, app });
   homeserver.boot();
   // 🧑‍🏫 자동 학습: 새 데이터 → 정답 만들기, 매주 학습 (도는 동안 잠들지 않게)

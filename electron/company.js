@@ -470,6 +470,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
 - 🔗 서버 연결 코드: 서버에서 ./portal.sh install 또는 ./portal.sh connect → MYCO1- 한 줄 → 🤝 고객 → 서버 → 🖥️ 다른 서버에 연결 → 🔗 연결 코드 붙여넣기. 밖에서도 쓰려면 서버에서 ./portal.sh tunnel (계정 없이). 이 PC 실행 모드에서도 연결 코드 만들기 가능
+- 🧪 실험실: 위 탭 🧪 실험실 → ➕ 새 실험실 (Docker로 격리된 리눅스 공간, 내 PC 파일·비밀 데이터·토큰은 안 들어감) → ⌨️ 터미널에서 명령 실행 · 🐙 깃허브 주소로 가져오기 · 👩‍💻 직원에게 실험 맡기기(결재 없이 실험실 안에서만) · 🌐 인터넷 켜기/끄기 · 🧹 처음 상태로 · 📥📤 파일 넣기/꺼내기
 - 🏠 이 PC를 서버로 (Windows, 버튼 설치): 🤝 고객 → ⚙️ 서버 연결 → 🏠 이 PC를 서버로 → (WSL 없으면 WSL 설치) → 🚀 서버 설치 (Docker 자동 준비, 이 프로그램 자동 연결) → 🔗 코드 보기로 노트북 연결 코드 · 🌐 밖에서도 쓰기 · ⬆️ 업데이트 · 절전 끄기/Windows 시작 시 자동 실행/WSL 깨워 두기 버튼
 - 🛡️ 사내 데이터 유출 방지: ☁️ GitHub 올리기와 🔀 PR 검사에서 프로젝트 파일에 사내 데이터 원본·🔒 비밀 값·비밀 문서 문장이 있으면 막음. 🩺 자가 진단이 회사 폴더가 OneDrive 백업 안에 있으면 경고
 - 💻 코딩 사내 AI: 사내 AI 직원(개발팀 노코더 등)에게 프로젝트를 고르고 시키면 내 PC 모델이 직접 파일을 읽고·고치고·명령을 실행함(결재·🔀 PR 동일, 클라우드로 전환 안 함). ⚙️ 설정 → 🏠 사내 AI에서 💻 코딩 전용 모델(Qwen2.5-Coder 7B: RTX 4060 / Qwen3-Coder 30B-A3B: 램 32GB 노트북)을 받고, 직원 모델을 그걸로 바꾸면 더 잘함
@@ -1052,8 +1053,36 @@ function meetingToTasks(meetingId, project) {
   return created;
 }
 
+// 🧪 실험실에서 직원에게 일 시키기 (실험실 도구만, 결재 없음)
+const labRuns = new Map(); // labId → { ac, sessions: { agentId: sessionId } }
+async function labWork(labId, agentId, message) {
+  const agent = findAgent(agentId);
+  if (!agent) throw new Error('직원을 찾지 못했어요');
+  const st = labRuns.get(labId) || { sessions: {} };
+  if (st.ac) throw new Error('이 실험실에서 이미 직원이 일하고 있어요');
+  st.ac = new AbortController();
+  labRuns.set(labId, st);
+  bus.emit('lab-agent', { labId, kind: 'start', agent: agent.name });
+  try {
+    const localAI = require('./local-ai');
+    const r = await require('./lab-agent').runInLab({
+      agent, labId, message, sessionId: st.sessions[agentId], abortController: st.ac, resolveProvider,
+      onEvent: (ev) => bus.emit('lab-agent', { labId, ...ev }),
+      chatTools: (opts) => localAI.chatTools({ tag: String(agent.model || '').replace(/^local:/, ''), ...opts }),
+    });
+    st.sessions[agentId] = r.sessionId;
+    usage.record({ agentId, model: r.model, provider: r.provider, usage: r.usage, costUsd: r.costUsd || undefined });
+    bus.emit('lab-agent', { labId, kind: 'done', text: r.text });
+    return { text: r.text };
+  } catch (err) {
+    bus.emit('lab-agent', { labId, kind: 'error', text: err.message });
+    throw err;
+  } finally { st.ac = null; }
+}
+function labStop(labId) { labRuns.get(labId)?.ac?.abort(); return true; }
+
 module.exports = {
-  bus, init, flushAll,
+  bus, init, flushAll, labWork, labStop,
   listAgents, listDepartments, addTerm, removeTerm, setModel, hire, updateMember, fire,
   listProjects, createProject, findProject,
   getHistory, clearHistory, chat, reask, work, reviewPR, prs, versions, codemap, setPreviewInspector, reviewProjectSecurity, review, stop, busyKeys,
