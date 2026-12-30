@@ -837,3 +837,16 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .trade-detail { background: #0f141b; border-radius: 8px; padding: 10px; }
 .trade-set { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; align-items: end; }
 .trade-set label { display: flex; flex-direction: column; gap: 3px; color: #94a3b8; }
+
+/* 📊 주식 자동매매 */
+.sb-wrap input, .sb-wrap select { background: #0f141b; color: #e5e7eb; border: 1px solid #2b3440; border-radius: 6px; padding: 5px 8px; }
+.sb-wrap .spread { display: flex; justify-content: space-between; align-items: center; }
+.sb-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; margin-top: 10px; }
+.sb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 6px; margin-top: 6px; }
+.sb-secret { margin-top: 10px; }
+.sb-secret.real { border-color: rgba(239, 68, 68, .35); }
+.sb-status.live-mock { border-color: #3b82f6; }
+.sb-status.live-real { border-color: #ef4444; box-shadow: 0 0 0 1px rgba(239, 68, 68, .3); }
+.sb-start { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.sb-confirm { border-color: #ef4444 !important; }
+.sb-kill { background: #dc2626 !important; color: #fff !important; font-weight: 700; }

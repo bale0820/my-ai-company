@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['papertrade-changed', 'lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['autotrade-changed', 'autotrade-notice', 'papertrade-changed', 'lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -557,6 +557,43 @@ async function applyConnectCode(code, urlOverride) {
 }
 handle('cust:applyCode', ({ code }) => applyConnectCode(code));
 
+// 📊 주식 자동매매 (한국투자증권) — 비밀 정보는 별도 파일에 암호화, process.env·화면·AI로 안 나감
+const autotrade = require('./autotrade');
+const tradingSecrets = (() => {
+  const { safeStorage } = require('electron');
+  const f = () => path.join(app.getPath('userData'), 'trading-secrets.json');
+  const read = () => { try { return JSON.parse(fs.readFileSync(f(), 'utf8')); } catch { return {}; } };
+  return {
+    get(mode) {
+      const v = read()[mode];
+      if (!v) return null;
+      try { return JSON.parse(v.enc ? safeStorage.decryptString(Buffer.from(v.value, 'base64')) : v.value); } catch { return null; }
+    },
+    set(mode, val) {
+      const all = read();
+      if (!val) delete all[mode];
+      else {
+        const txt = JSON.stringify(val);
+        all[mode] = safeStorage.isEncryptionAvailable() ? { enc: true, value: safeStorage.encryptString(txt).toString('base64') } : { enc: false, value: txt };
+      }
+      fs.writeFileSync(f(), JSON.stringify(all), { mode: 0o600 });
+    },
+    status(mode) {
+      const v = this.get(mode);
+      return { saved: !!v?.appkey, account: v?.account ? String(v.account).replace(/^(\d{2})\d{4}(\d{2})/, '$1****$2') : '', encrypted: !!read()[mode]?.enc };
+    },
+  };
+})();
+handle('at:summary', () => autotrade.summary());
+handle('at:start', (o) => autotrade.start(o || {}));
+handle('at:stop', () => autotrade.stop());
+handle('at:run', () => autotrade.runOnce({ force: true }));
+handle('at:test', ({ mode }) => autotrade.test(mode));
+handle('at:saveSecrets', ({ mode, appkey, appsecret, account }) => autotrade.saveSecrets(mode, { appkey, appsecret, account }));
+handle('at:clearSecrets', ({ mode }) => autotrade.clearSecrets(mode));
+handle('at:config', (p) => autotrade.setConfig(p || {}));
+handle('at:clearHalt', () => autotrade.clearHalt());
+
 // 📈 모의투자 (실제 시세 · 가상 계좌 · 실제 주문 없음)
 const papertrade = require('./papertrade');
 handle('pt:summary', () => papertrade.summary());
@@ -819,6 +856,14 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  autotrade.init({
+    dataDir: COMPANY_DIR, bus: company.bus, secrets: tradingSecrets,
+    decide: async (agentId, prompt) => {
+      const agent = company.findAgent(agentId);
+      if (!agent) throw new Error('판단할 직원을 찾지 못했어요');
+      return (await company.ask(agent, prompt, 600)).text;
+    },
+  });
   papertrade.init({
     dataDir: COMPANY_DIR, bus: company.bus,
     // 🧠 AI 전략: 그 부서의 첫 번째 직원(부서장)이 판단

@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -9,7 +9,7 @@
     "build:ui": "vite build --config renderer/vite.config.js",
     "start": "npm run build:ui && electron .",
     "dist": "npm run build:ui && electron-builder --win --publish never",
-    "test": "node test/pr-engine.test.js && node test/autopilot.test.js && node test/datastore.test.js && node test/trainer.test.js && node test/local-agent.test.js && node test/connectcode.test.js && node test/homeserver.test.js && node test/lab.test.js && node test/papertrade.test.js"
+    "test": "node test/pr-engine.test.js && node test/autopilot.test.js && node test/datastore.test.js && node test/trainer.test.js && node test/local-agent.test.js && node test/connectcode.test.js && node test/homeserver.test.js && node test/lab.test.js && node test/papertrade.test.js && node test/autotrade.test.js"
   },
   "author": "bale0820",
   "build": {

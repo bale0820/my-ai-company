@@ -236,6 +236,17 @@ contextBridge.exposeInMainWorld('company', {
     maskError: (log, ids) => call('sec:maskError', { log, ids }),
     openDir: (dir) => call('sec:openDir', { dir }),
   },
+  autotrade: {
+    summary: () => call('at:summary'),
+    start: (mode, confirm) => call('at:start', { mode, confirm }),
+    stop: () => call('at:stop'),
+    run: () => call('at:run'),
+    test: (mode) => call('at:test', { mode }),
+    saveSecrets: (mode, v) => call('at:saveSecrets', { mode, ...v }),
+    clearSecrets: (mode) => call('at:clearSecrets', { mode }),
+    config: (p) => call('at:config', p),
+    clearHalt: () => call('at:clearHalt'),
+  },
   trade: {
     summary: () => call('pt:summary'),
     start: () => call('pt:start'),

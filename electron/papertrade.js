@@ -211,6 +211,7 @@ function start() {
   state.running = true;
   clearInterval(timer);
   timer = setInterval(tick, Math.max(5, state.settings.tickSec) * 1000);
+  timer.unref?.();
   save();
   tick();
   return summary();
