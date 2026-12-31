@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { cleanError } from './util.js';
 import Trading from './Trading.jsx';
+import RuleLab from './RuleLab.jsx';
 
 const api = window.company;
 const tone = (n) => (n > 0 ? '#ef4444' : n < 0 ? '#3b82f6' : undefined);
@@ -128,7 +129,7 @@ function StockBot({ agents = [], flash }) {
         <div className="card small">
           <b>📋 종목 · 전략</b>
           <div className="row" style={{ gap: 6, margin: '6px 0', flexWrap: 'wrap' }}>
-            <label className="row" style={{ gap: 4 }}><input type="radio" checked={s.strategy === 'rule'} onChange={() => act('c', () => api.autotrade.config({ strategy: 'rule' }))} /> 📏 규칙 (일봉 5·20 이동평균 + RSI)</label>
+            <label className="row" style={{ gap: 4 }}><input type="radio" checked={s.strategy === 'rule'} onChange={() => act('c', () => api.autotrade.config({ strategy: 'rule' }))} /> 📏 규칙: <b>{s.rules.find((r) => r.id === s.ruleId)?.name || '-'}</b></label>
             <label className="row" style={{ gap: 4 }}><input type="radio" checked={s.strategy === 'ai'} onChange={() => act('c', () => api.autotrade.config({ strategy: 'ai' }))} /> 🧠 AI 판단</label>
             {s.strategy === 'ai' && (
               <select value={s.agentId} onChange={(e) => act('c', () => api.autotrade.config({ agentId: e.target.value }))}>
@@ -187,6 +188,8 @@ function StockBot({ agents = [], flash }) {
           <p className="hint">⏰ 국내 09:00~15:20 · 미국 정규장(뉴욕 09:30~15:55)에만 주문해요. 같은 종목은 30분 안에 다시 주문하지 않아요(손절 제외). 국내는 시장가, 미국은 현재가 ±0.5% 지정가로 주문해요.</p>
         </div>
       </div>
+
+      <RuleLab s={s} agents={agents} onChanged={load} flash={flash} />
 
       <div className="sb-cols">
         <div className="card small">

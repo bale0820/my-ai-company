@@ -8,7 +8,7 @@ const BASE = { mock: 'https://openapivts.koreainvestment.com:29443', real: 'http
 const TR = {
   mock: { krBuy: 'VTTC0012U', krSell: 'VTTC0011U', krBalance: 'VTTC8434R', usBuy: 'VTTT1002U', usSell: 'VTTT1001U', usBalance: 'VTTS3012R' },
   real: { krBuy: 'TTTC0012U', krSell: 'TTTC0011U', krBalance: 'TTTC8434R', usBuy: 'TTTT1002U', usSell: 'TTTT1006U', usBalance: 'TTTS3012R' },
-  common: { krPrice: 'FHKST01010100', krDaily: 'FHKST01010400', usPrice: 'HHDFS00000300', usDaily: 'HHDFS76240000' },
+  common: { krPrice: 'FHKST01010100', krDaily: 'FHKST01010400', krChart: 'FHKST03010100', usPrice: 'HHDFS00000300', usDaily: 'HHDFS76240000' },
 };
 // 시세용 거래소 코드 ↔ 주문용 거래소 코드
 const US_ORDER_EXCG = { NAS: 'NASD', NYS: 'NYSE', AMS: 'AMEX' };
@@ -89,6 +89,32 @@ function createClient({ mode, appkey, appsecret, account, baseUrl, fetchImpl, to
     return (j.output2 || []).map((r) => ({ d: r.xymd, c: Number(r.clos) })).filter((x) => x.c).reverse();
   }
 
+  // 긴 과거 일봉 (백테스트·긴 평균선용): 한 번에 100개씩 거슬러 올라감 [{d, c}] 오래된 것 → 최신
+  async function history(sym, days = 250) {
+    const out = new Map();
+    const ymd = (dt) => dt.toISOString().slice(0, 10).replace(/-/g, '');
+    let end = new Date();
+    for (let page = 0; page < 12 && out.size < days; page++) {
+      let rows = [];
+      if (sym.market === 'KR') {
+        const start = new Date(end.getTime() - 140 * 86400000); // 영업일 100개 ≈ 140일
+        const j = await call('GET', '/uapi/domestic-stock/v1/quotations/inquire-daily-itemchartprice', TR.common.krChart, { query: { FID_COND_MRKT_DIV_CODE: 'J', FID_INPUT_ISCD: sym.code, FID_INPUT_DATE_1: ymd(start), FID_INPUT_DATE_2: ymd(end), FID_PERIOD_DIV_CODE: 'D', FID_ORG_ADJ_PRC: '0' } });
+        rows = (j.output2 || []).map((r) => ({ d: r.stck_bsop_date, c: Number(r.stck_clpr) }));
+      } else {
+        const j = await call('GET', '/uapi/overseas-price/v1/quotations/dailyprice', TR.common.usDaily, { query: { AUTH: '', EXCD: sym.excd, SYMB: sym.code, GUBN: '0', BYMD: ymd(end), MODP: '1' } });
+        rows = (j.output2 || []).map((r) => ({ d: r.xymd, c: Number(r.clos) }));
+      }
+      rows = rows.filter((r) => r.d && r.c);
+      if (!rows.length) break;
+      const before = out.size;
+      for (const r of rows) out.set(r.d, r.c);
+      if (out.size === before) break;
+      const oldest = rows.map((r) => r.d).sort()[0];
+      end = new Date(Date.UTC(+oldest.slice(0, 4), +oldest.slice(4, 6) - 1, +oldest.slice(6, 8)) - 86400000);
+    }
+    return [...out.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-days).map(([d, c]) => ({ d, c }));
+  }
+
   // ── 잔고 ──
   async function balanceKR() {
     const j = await call('GET', '/uapi/domestic-stock/v1/trading/inquire-balance', tr.krBalance, { query: { ...acct, AFHR_FLPR_YN: 'N', OFL_YN: '', INQR_DVSN: '02', UNPR_DVSN: '01', FUND_STTL_ICLD_YN: 'N', FNCG_AMT_AUTO_RDPT_YN: 'N', PRCS_DVSN: '00', CTX_AREA_FK100: '', CTX_AREA_NK100: '' } });
@@ -122,7 +148,25 @@ function createClient({ mode, appkey, appsecret, account, baseUrl, fetchImpl, to
     return { orderNo: j.output?.ODNO, msg: j.msg1, limit: Number(px) };
   }
 
-  return { mode, token, price, dailyCloses, balanceKR, balanceUS, order };
+  return { mode, token, price, dailyCloses, history, balanceKR, balanceUS, order };
 }
 
 module.exports = { createClient, splitAccount, TR, BASE, US_ORDER_EXCG };
+
+// 🪙 코인 과거 일봉 (업비트 공개 API, 키 필요 없음) [{d, c}] 오래된 것 → 최신
+async function coinHistory(market, days = 365, fetchImpl) {
+  const f = fetchImpl || fetch;
+  const out = new Map();
+  let to = '';
+  for (let page = 0; page < 8 && out.size < days; page++) {
+    const r = await f(`https://api.upbit.com/v1/candles/days?market=${encodeURIComponent(market)}&count=200${to ? '&to=' + encodeURIComponent(to) : ''}`, { headers: { accept: 'application/json' } });
+    if (!r.ok) throw new Error(`업비트 시세를 가져오지 못했어요 (${r.status})`);
+    const rows = await r.json();
+    if (!rows.length) break;
+    for (const x of rows) out.set(x.candle_date_time_kst.slice(0, 10).replace(/-/g, ''), x.trade_price);
+    to = rows[rows.length - 1].candle_date_time_utc.replace('T', ' ');
+    if (rows.length < 200) break;
+  }
+  return [...out.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)).slice(-days).map(([d, c]) => ({ d, c }));
+}
+module.exports.coinHistory = coinHistory;

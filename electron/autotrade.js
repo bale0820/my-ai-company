@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const kis = require('./kis');
 const { _sma: sma, _rsi: rsi } = require('./papertrade');
+const rules = require('./rules');
 
 let deps = {}; // { dataDir, bus, secrets: {get(mode), set(mode,v), status(mode)}, decide(agentId, prompt), now?, fetch?, baseUrl? }
 let st = null;
@@ -18,7 +19,7 @@ let looping = false;
 const tokens = { mock: null, real: null }; // 접근 토큰은 메모리에만
 const dailyCache = {}; // `${sym}:${date}` → closes
 const DEFAULT = {
-  mode: 'mock', running: false, strategy: 'rule', agentId: '', symbols: [
+  mode: 'mock', running: false, strategy: 'rule', agentId: '', ruleId: 'preset-golden', rules: [], symbols: [
     { market: 'KR', code: '005930', name: '삼성전자' },
     { market: 'KR', code: '000660', name: 'SK하이닉스' },
     { market: 'US', code: 'AAPL', excd: 'NAS', name: 'Apple' },
@@ -43,6 +44,7 @@ function init(d) {
   deps = d;
   try { st = { ...DEFAULT, ...JSON.parse(fs.readFileSync(file(), 'utf8')) }; } catch { st = JSON.parse(JSON.stringify(DEFAULT)); }
   st.settings = { ...DEFAULT.settings, ...st.settings };
+  st.rules = Array.isArray(st.rules) ? [...st.rules] : [];
   // 실전은 프로그램을 다시 켜면 자동으로 이어가지 않는다 (사람이 다시 확인)
   if (st.running && st.mode === 'real') { st.running = false; note('프로그램을 다시 켜서 실전 자동매매를 멈춰 뒀어요. 확인 후 다시 시작하세요', 'warn'); save(); }
   if (st.running) startTimer();
@@ -106,12 +108,13 @@ async function runOnce({ force = false } = {}) {
       try {
         const p = await c.price(sym);
         const ck = `${key(sym)}:${today()}`;
-        if (!dailyCache[ck]) dailyCache[ck] = await c.dailyCloses(sym);
+        const need = st.strategy === 'rule' ? rules.lookback(currentRule()) + 2 : 0;
+        if (!dailyCache[ck]) dailyCache[ck] = need > 28 ? await c.history(sym, need + 10) : await c.dailyCloses(sym);
         // 오늘 봉이 있으면(장중) 빼고 현재가를 오늘 종가로 쓴다
         const tday = (sym.market === 'KR' ? zoned('Asia/Seoul') : zoned('America/New_York')).date.replace(/-/g, '');
         const hist = dailyCache[ck].filter((x) => x.d !== tday).map((x) => x.c);
         const closes = [...hist, p.price];
-        data[key(sym)] = { ...p, sma5: sma(closes, 5), sma20: sma(closes, 20), prevSma5: sma(closes.slice(0, -1), 5), prevSma20: sma(closes.slice(0, -1), 20), rsi: rsi(closes) };
+        data[key(sym)] = { ...p, closes, sma5: sma(closes, 5), sma20: sma(closes, 20), prevSma5: sma(closes.slice(0, -1), 5), prevSma20: sma(closes.slice(0, -1), 20), rsi: rsi(closes) };
         st.prices[key(sym)] = { price: p.price, change: p.change, t: now(), ...data[key(sym)] };
       } catch (err) { note(`${sym.name || sym.code} 시세 실패: ${err.message}`, 'warn'); }
     }
@@ -127,14 +130,13 @@ async function runOnce({ force = false } = {}) {
       else if (pos && s.takeProfit && d.price >= pos.avg * (1 + s.takeProfit)) wants.push({ sym, side: 'sell', qty: pos.qty, reason: `익절 ${Math.round(s.takeProfit * 100)}%`, by: 'risk' });
     }
     if (st.strategy === 'rule') {
+      const rule = currentRule();
       for (const sym of open) {
         const d = data[key(sym)];
-        if (!d || d.sma20 == null || d.prevSma20 == null || wants.some((w) => key(w.sym) === key(sym))) continue;
+        if (!d || wants.some((w) => key(w.sym) === key(sym))) continue;
         const pos = positions.find((p) => p.market === sym.market && p.code === sym.code);
-        const golden = d.prevSma5 <= d.prevSma20 && d.sma5 > d.sma20;
-        const dead = d.prevSma5 >= d.prevSma20 && d.sma5 < d.sma20;
-        if (!pos && golden && d.rsi < s.rsiBuyMax) wants.push({ sym, side: 'buy', reason: `일봉 5·20 골든크로스, RSI ${d.rsi.toFixed(0)}`, by: 'rule' });
-        if (pos && (dead || d.rsi > s.rsiSell)) wants.push({ sym, side: 'sell', qty: pos.qty, reason: dead ? '일봉 5·20 데드크로스' : `RSI ${d.rsi.toFixed(0)} 과열`, by: 'rule' });
+        if (!pos) { const why = rules.check(rule.buy, d.closes); if (why) wants.push({ sym, side: 'buy', reason: `${rule.name}: ${why}`, by: 'rule' }); }
+        else { const why = rules.check(rule.sell, d.closes, d.closes.length - 1, { avg: pos.avg }); if (why) wants.push({ sym, side: 'sell', qty: pos.qty, reason: `${rule.name}: ${why}`, by: 'rule' }); }
       }
     } else if (st.strategy === 'ai' && deps.decide && st.agentId) {
       wants.push(...(await aiOrders(open, data, positions)));
@@ -205,6 +207,58 @@ JSON만 출력: {"orders":[{"symbol":"KR:005930","side":"buy|sell","reason":"한
       return { sym, side: o.side, qty: o.side === 'sell' ? pos.qty : undefined, reason: '🧠 ' + String(o.reason || '').slice(0, 100), by: 'ai' };
     }).filter(Boolean);
   } catch (err) { st.aiComment = { t: now(), text: '⚠️ ' + err.message }; return []; }
+}
+
+// ── 🧩 규칙 ──────────────────────────────────────────────────────
+function allRules() { return [...rules.PRESETS.map((r) => ({ ...r, preset: true })), ...(st.rules || [])]; }
+function currentRule() { return allRules().find((r) => r.id === st.ruleId) || rules.PRESETS[0]; }
+function saveRule(rule) {
+  const r = rules.validate(rule);
+  if (r.id && r.id.startsWith('preset-')) r.id = undefined; // 기본 규칙은 복사본으로 저장
+  if (!r.id) r.id = 'r' + now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const i = st.rules.findIndex((x) => x.id === r.id);
+  if (i >= 0) st.rules[i] = r; else { if (st.rules.length >= 30) throw new Error('규칙은 30개까지'); st.rules.push(r); }
+  save();
+  return { rule: r, summary: summary() };
+}
+function deleteRule(id) {
+  if (st.running && st.ruleId === id) throw new Error('지금 쓰는 규칙이라 멈춘 뒤에 지울 수 있어요');
+  st.rules = st.rules.filter((r) => r.id !== id);
+  if (st.ruleId === id) st.ruleId = 'preset-golden';
+  save();
+  return summary();
+}
+function selectRule(id) {
+  if (!allRules().some((r) => r.id === id)) throw new Error('규칙을 찾지 못했어요');
+  st.ruleId = id; st.strategy = 'rule';
+  for (const k of Object.keys(dailyCache)) delete dailyCache[k]; // 기간이 달라질 수 있어서
+  save();
+  return summary();
+}
+// 💬 말로 만들기: 직원 AI가 규칙 JSON으로 바꿔 준다 (저장은 사람이 확인 후)
+async function ruleFromText(text, agentId) {
+  if (!String(text || '').trim()) throw new Error('규칙을 말로 써 주세요');
+  if (!deps.decide) throw new Error('AI 직원을 쓸 수 없어요');
+  const r = rules.parseNL(await deps.decide(agentId || st.agentId, rules.NL_PROMPT(text)));
+  return { ...r, text: rules.describe(r.rule) };
+}
+// 🧪 백테스트: 과거 일봉으로 "이 규칙이었다면?" (주문 없음)
+const FEES = { KR: { fee: 0.00015, tax: 0.002 }, US: { fee: 0.0025, tax: 0 }, COIN: { fee: 0.0005, tax: 0 } };
+async function runBacktest({ rule, ruleId, symbol, days = 365 } = {}) {
+  const r = rule ? rules.validate(rule) : allRules().find((x) => x.id === ruleId);
+  if (!r) throw new Error('규칙을 골라 주세요');
+  const sym = symbol || st.symbols[0];
+  if (!sym) throw new Error('종목을 골라 주세요');
+  days = Math.min(1000, Math.max(60, Number(days) || 365));
+  const want = days + rules.lookback(r);
+  let bars;
+  if (sym.market === 'COIN') bars = await kis.coinHistory(sym.code, want, deps.fetch);
+  else {
+    const mode = deps.secrets.status('mock').saved ? 'mock' : 'real';
+    bars = await client(mode).history(sym, want);
+  }
+  const res = rules.backtest(r, bars, { ...FEES[sym.market], stopLoss: st.settings.stopLoss, takeProfit: st.settings.takeProfit, fractional: sym.market === 'COIN', capital: sym.market === 'US' ? 10000 : 10000000 });
+  return { ...res, rule: r, ruleText: rules.describe(r), symbol: sym };
 }
 
 function startTimer() {
@@ -284,11 +338,11 @@ function clearHalt() { st.halted = null; note('정지 해제'); save(); return s
 function summary() {
   return {
     mode: st.mode, running: st.running, halted: st.halted, strategy: st.strategy, agentId: st.agentId, symbols: st.symbols, settings: st.settings,
-    open: { KR: marketOpen('KR'), US: marketOpen('US') }, lastRun: st.lastRun, day: st.day,
+    open: { KR: marketOpen('KR'), US: marketOpen('US') }, ruleId: st.ruleId, rules: allRules().map((r) => ({ ...r, text: rules.describe(r) })), lastRun: st.lastRun, day: st.day,
     cash: st.cash, total: st.total, positions: st.positions, prices: st.prices,
     orders: st.orders.slice(-50).reverse(), notes: st.notes.slice(-50).reverse(), apiLog: st.apiLog.slice(-30).reverse(), aiComment: st.aiComment,
     secrets: { mock: deps.secrets.status('mock'), real: deps.secrets.status('real') },
   };
 }
 
-module.exports = { init, start, stop, runOnce, test, saveSecrets, clearSecrets, setConfig, clearHalt, summary, _marketOpen: marketOpen, _state: () => st };
+module.exports = { init, start, stop, runOnce, test, saveSecrets, clearSecrets, setConfig, clearHalt, summary, saveRule, deleteRule, selectRule, ruleFromText, runBacktest, _marketOpen: marketOpen, _state: () => st };

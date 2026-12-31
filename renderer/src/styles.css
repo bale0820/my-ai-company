@@ -850,3 +850,24 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .sb-start { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
 .sb-confirm { border-color: #ef4444 !important; }
 .sb-kill { background: #dc2626 !important; color: #fff !important; font-weight: 700; }
+
+/* 🧩 매매 규칙 */
+.rl-wrap input, .rl-wrap select { background: #0f141b; color: #e5e7eb; border: 1px solid #2b3440; border-radius: 6px; padding: 4px 6px; }
+.rl-wrap .spread { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.rl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; margin-top: 8px; }
+.rl-item { background: #0f141b; border: 1px solid #2b3440; border-radius: 8px; padding: 8px; }
+.rl-item.on { border-color: #22c55e; }
+.rl-item .badge { color: #22c55e; font-size: 12px; }
+.rl-make, .rl-editor, .rl-result { margin-top: 10px; padding: 10px; border-radius: 8px; background: #0b1017; border: 1px solid #1f2937; }
+.rl-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 8px; margin-top: 8px; }
+.rl-side { border: 1px dashed #334155; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.rl-side > .spread { width: 100%; }
+.rl-cond { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.rl-val { display: inline-flex; gap: 3px; align-items: center; }
+.rl-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.rl-kpis > div { background: #0f141b; border-radius: 8px; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.rl-kpis span { color: #94a3b8; font-size: 11px; }
+.rl-kpis b { font-size: 17px; }
+.rl-item > .spread { flex-wrap: wrap; }
+.rl-item > .spread > b { flex: 1 1 100%; }
+.rl-item > .spread > span { flex-wrap: wrap; }

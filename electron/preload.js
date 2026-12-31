@@ -246,6 +246,11 @@ contextBridge.exposeInMainWorld('company', {
     clearSecrets: (mode) => call('at:clearSecrets', { mode }),
     config: (p) => call('at:config', p),
     clearHalt: () => call('at:clearHalt'),
+    saveRule: (rule) => call('at:saveRule', { rule }),
+    deleteRule: (id) => call('at:deleteRule', { id }),
+    selectRule: (id) => call('at:selectRule', { id }),
+    ruleFromText: (text, agentId) => call('at:ruleFromText', { text, agentId }),
+    backtest: (o) => call('at:backtest', o),
   },
   trade: {
     summary: () => call('pt:summary'),

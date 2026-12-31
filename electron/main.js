@@ -593,6 +593,11 @@ handle('at:saveSecrets', ({ mode, appkey, appsecret, account }) => autotrade.sav
 handle('at:clearSecrets', ({ mode }) => autotrade.clearSecrets(mode));
 handle('at:config', (p) => autotrade.setConfig(p || {}));
 handle('at:clearHalt', () => autotrade.clearHalt());
+handle('at:saveRule', ({ rule }) => autotrade.saveRule(rule));
+handle('at:deleteRule', ({ id }) => autotrade.deleteRule(id));
+handle('at:selectRule', ({ id }) => autotrade.selectRule(id));
+handle('at:ruleFromText', ({ text, agentId }) => autotrade.ruleFromText(text, agentId));
+handle('at:backtest', (o) => autotrade.runBacktest(o || {}));
 
 // 📈 모의투자 (실제 시세 · 가상 계좌 · 실제 주문 없음)
 const papertrade = require('./papertrade');
