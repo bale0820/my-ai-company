@@ -461,6 +461,7 @@ function companySnapshot() {
   lines.push(`- API 종량제 실제 청구: $${u.apiCostUsd.toFixed(2)} (오늘 $${u.todayApiCostUsd.toFixed(2)}), 월 예산 ${Number(s.monthlyBudgetUsd) ? '$' + s.monthlyBudgetUsd : '없음'}`);
   lines.push(`- 구독으로 쓴 양(API였다면): $${u.accountEstUsd.toFixed(2)}, 캐시로 아낀 금액: $${u.savedUsd.toFixed(2)}, 요청 ${u.requests}회`);
   lines.push(`\n[설정] 짝꿍 리뷰 ${s.autoReview ? `켜짐(리뷰어 ${findAgent(s.reviewerId)?.name || s.reviewerId}${s.crossReview !== false ? ', 교차 검토' : ''})` : '꺼짐'}, 한도 자동 전환 ${s.failover === 'off' ? '꺼짐' : '켜짐'}${['claude', 'openai'].filter((v) => failover.isLimited(v)).map((v) => ` (${failover.VENDOR_LABEL[v]} 한도 휴식 중)`).join('')}, 폰 리모컨 ${s.remoteEnabled ? `켜짐(포트 ${s.remotePort})` : '꺼짐'}`);
+  try { const ps = require('./plans').snapshot(); if (ps) lines.push('\n' + ps); } catch {}
   return lines.join('\n');
 }
 
@@ -470,6 +471,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
 - 🔗 서버 연결 코드: 서버에서 ./portal.sh install 또는 ./portal.sh connect → MYCO1- 한 줄 → 🤝 고객 → 서버 → 🖥️ 다른 서버에 연결 → 🔗 연결 코드 붙여넣기. 밖에서도 쓰려면 서버에서 ./portal.sh tunnel (계정 없이). 이 PC 실행 모드에서도 연결 코드 만들기 가능
+- 🎯 계획: 위 탭 🎯 계획 → 맨 위 「지금 할 일」에서 ▶ 시작 / ✅ 완료(다음 할 일이 자동으로 진행 중) · 상태 바꾸기(할 일·진행 중·완료·보류) · 분야별 보기 · ➕ 추가 · ✏️ 고치기 · ↑↓ 순서 · 메모. 비서실장은 진행 중·다음 할 일을 알고 있음
 - 🧪 실험실: 위 탭 🧪 실험실 → ➕ 새 실험실 (Docker로 격리된 리눅스 공간, 내 PC 파일·비밀 데이터·토큰은 안 들어감) → ⌨️ 터미널에서 명령 실행 · 🐙 깃허브 주소로 가져오기 · 👩‍💻 직원에게 실험 맡기기(결재 없이 실험실 안에서만) · 🌐 인터넷 켜기/끄기 · 🧹 처음 상태로 · 📥📤 파일 넣기/꺼내기
 - 🏠 이 PC를 서버로 (Windows, 버튼 설치): 🤝 고객 → ⚙️ 서버 연결 → 🏠 이 PC를 서버로 → (WSL 없으면 WSL 설치) → 🚀 서버 설치 (Docker 자동 준비, 이 프로그램 자동 연결) → 🔗 코드 보기로 노트북 연결 코드 · 🌐 밖에서도 쓰기 · ⬆️ 업데이트 · 절전 끄기/Windows 시작 시 자동 실행/WSL 깨워 두기 버튼
 - 🛡️ 사내 데이터 유출 방지: ☁️ GitHub 올리기와 🔀 PR 검사에서 프로젝트 파일에 사내 데이터 원본·🔒 비밀 값·비밀 문서 문장이 있으면 막음. 🩺 자가 진단이 회사 폴더가 OneDrive 백업 안에 있으면 경고

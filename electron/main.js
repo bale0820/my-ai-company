@@ -42,7 +42,7 @@ function createWindow() {
 function broadcast(channel, data) {
   for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, data);
 }
-const EVENTS = ['lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
+const EVENTS = ['plans-changed', 'lab-changed', 'lab-log', 'lab-agent', 'homeserver-changed', 'homeserver-log', 'trainer-changed', 'trainer-progress', 'datastore-changed', 'datastore-progress', 'secret-changed', 'autopilot-changed', 'autopilot-report', 'pr-changed', 'sync-changed', 'sync-notice', 'portal-host', 'customers-changed', 'customer-notice', 'work-done', 'failover', 'unity-install', 'maker-changed', 'game-progress', 'voice-pull', 'loops-changed', 'loop-report', 'voice-hotkey', 'local-engine', 'versions-changed', 'knowledge-changed', 'models-changed', 'local-pull', 'agent-event', 'approval-request', 'approval-resolved', 'busy-changed', 'tasks-changed', 'meeting-progress', 'agents-changed', 'projects-changed'];
 for (const ev of EVENTS) company.bus.on(ev, (data) => broadcast('company:' + ev, data));
 
 // IPC 등록 도우미: 화면에서 window.company.xxx() 로 부른다
@@ -557,6 +557,16 @@ async function applyConnectCode(code, urlOverride) {
 }
 handle('cust:applyCode', ({ code }) => applyConnectCode(code));
 
+// 📋 내 계획 (하나씩 진행)
+const plans = require('./plans');
+handle('plan:list', () => plans.list());
+handle('plan:add', (o) => plans.add(o || {}));
+handle('plan:edit', ({ id, patch }) => plans.edit(id, patch || {}));
+handle('plan:status', ({ id, status }) => plans.setStatus(id, status));
+handle('plan:complete', () => plans.completeCurrent());
+handle('plan:move', ({ id, dir }) => plans.move(id, dir));
+handle('plan:remove', ({ id }) => plans.remove(id));
+
 // 🧪 실험실 (Docker 격리 공간)
 const lab = require('./lab');
 handle('lab:check', () => lab.check());
@@ -806,6 +816,7 @@ app.whenReady().then(async () => {
   const localAI = require('./local-ai');
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
+  plans.init({ dataDir: COMPANY_DIR, bus: company.bus });
   lab.init({ dataDir: COMPANY_DIR, getSettings: settings.getSettings, bus: company.bus, platform: process.env.MYCO_TEST_PLATFORM || undefined });
   homeserver.init({ platform: process.env.MYCO_TEST_PLATFORM || undefined, portalDir: PORTAL_DIR, bus: company.bus, getSettings: settings.getSettings, setSettings: (p) => settings.setSettings(p), applyCode: applyConnectCode, app });
   homeserver.boot();

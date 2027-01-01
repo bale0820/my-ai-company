@@ -17,6 +17,7 @@ import ProjectSync, { CloneModal } from './ProjectSync.jsx';
 import ProjectPRs from './ProjectPRs.jsx';
 import AutoPilot from './AutoPilot.jsx';
 import Lab from './Lab.jsx';
+import Plan from './Plan.jsx';
 import DataStore from './DataStore.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
@@ -436,6 +437,7 @@ export default function App() {
         <main className="panel office">
           <div className="tabs">
             <button className={tab === 'office' ? 'on' : ''} onClick={() => setTab('office')}>🏢 사무실</button>
+            <button className={tab === 'plan' ? 'on' : ''} onClick={() => setTab('plan')}>🎯 계획</button>
             <button className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>📋 작업 보드</button>
             <button className={tab === 'meeting' ? 'on' : ''} onClick={() => setTab('meeting')}>🗣️ 회의실</button>
             <button className={tab === 'loops' ? 'on' : ''} onClick={() => setTab('loops')}>⏰ 예약</button>
@@ -543,6 +545,7 @@ export default function App() {
           {tab === 'game' && <GameStudio flash={flash} agents={agents} />}
 
           {tab === 'data' && <DataStore agents={agents} projects={projects} flash={flash} />}
+          {tab === 'plan' && <Plan flash={flash} />}
           {tab === 'lab' && <Lab agents={agents} flash={flash} />}
           {tab === 'auto' && <AutoPilot projects={projects} project={project} agents={agents} flash={flash} onOpenPR={(name) => { const p = projects.find((x) => x.name === name); if (p && current) open(current, p); setTab('pr'); }} />}
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}

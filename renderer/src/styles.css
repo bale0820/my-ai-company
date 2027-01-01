@@ -826,3 +826,29 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .lab-wrap .lab-item { background: #121821; border: 1px solid #2b3440; color: #e5e7eb; border-radius: 8px; padding: 8px; }
 .lab-wrap .lab-item.on { border-color: #60a5fa; background: #16233a; }
 .lab-wrap .spread { display: flex; justify-content: space-between; align-items: center; }
+
+/* 📋 내 계획 */
+.pl-wrap { max-width: 900px; }
+.pl-wrap input, .pl-wrap select, .pl-wrap textarea { background: #0f141b; color: #e5e7eb; border: 1px solid #2b3440; border-radius: 6px; padding: 6px 8px; box-sizing: border-box; font: inherit; }
+.pl-wrap .spread { display: flex; justify-content: space-between; align-items: center; }
+.pl-now { border-color: #3b82f6; }
+.pl-bar { height: 6px; background: #1f2937; border-radius: 3px; margin: 6px 0 10px; overflow: hidden; }
+.pl-bar > div { height: 100%; background: linear-gradient(90deg, #3b82f6, #22c55e); transition: width .3s; }
+.pl-now-title { font-size: 18px; font-weight: 700; margin: 2px 0 4px; }
+.pl-how { margin-top: 8px; padding: 8px; background: #0f141b; border-radius: 6px; font-size: 13px; }
+.pl-note { width: 100%; margin-top: 8px; resize: vertical; }
+.pl-done-btn { background: #16a34a !important; color: #fff !important; font-weight: 700; }
+.pl-filters button { background: #121821; border: 1px solid #2b3440; color: #cbd5e1; border-radius: 999px; padding: 3px 10px; font-size: 12px; }
+.pl-filters button.on { border-color: #60a5fa; color: #fff; background: #16233a; }
+.pl-list { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.pl-item { border: 1px solid #1f2937; border-radius: 8px; background: #0f141b; }
+.pl-item.cur { border-color: #3b82f6; }
+.pl-item.done .pl-title { color: #64748b; text-decoration: line-through; }
+.pl-item.hold { opacity: .75; }
+.pl-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; }
+.pl-num { width: 20px; text-align: center; color: #64748b; font-size: 12px; }
+.pl-st { padding: 2px 4px !important; font-size: 12px; }
+.pl-title { flex: 1; min-width: 0; }
+.pl-meta { color: #64748b; font-size: 12px; white-space: nowrap; }
+.pl-detail { padding: 0 8px 8px 36px; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.pl-edit { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
