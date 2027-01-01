@@ -63,6 +63,15 @@ jobs:
           Remove-Item python.tar.gz
           & runtimes/python/python.exe --version
 
+      # 버전 태그(v0.47.0 등)를 먼저 만든다 — GitHub는 게시 릴리스에 실제 태그가 있어야 한다
+      - name: Create version tag
+        shell: pwsh
+        run: |
+          $v = node -p "require('./package.json').version"
+          git fetch --tags --quiet
+          if (-not (git tag -l "v$v")) { git tag "v$v"; git push origin "v$v" }
+          echo "::notice title=tag::v$v"
+
       # 빌드 + GitHub 릴리스로 게시 (설치된 프로그램이 여기서 새 버전을 확인한다)
       - name: Build and publish release
         shell: pwsh
