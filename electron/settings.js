@@ -115,6 +115,8 @@ const DEFAULTS = {
   prMode: true, // 🔀 직원은 PR 작업 폴더에서 일하고, ✅ 합치기 전까지 본 프로젝트는 그대로
   prAutoChecks: true, // 🔀 PR이 올라오면 🧪 자동 검사
   prAutoReview: true, // 🔀 PR이 올라오면 🔁 리뷰어가 리뷰
+  motto: '나답게, 당당하게, 줏대 있게 — 체계적으로 하나씩', // ✨ 회사 문구 (맨 위·시작 화면)
+  mottoSplash: true, // 켤 때 문구를 크게 잠깐 보여 주기
   syncRemindOnQuit: true, // ☁️ 끌 때 GitHub에 안 올린 변경이 있으면 물어보기
   syncAutoCheck: true, // ☁️ 다른 PC에서 올린 새 변경이 있는지 10분마다 확인
   portalMode: 'local', // 🤝 고객 포털: local(이 PC에서 프로그램이 직접 실행) | remote(다른 서버에 연결)
@@ -181,6 +183,8 @@ function setSettings(patch) {
   next.prMode = next.prMode !== false;
   next.prAutoChecks = next.prAutoChecks !== false;
   next.prAutoReview = next.prAutoReview !== false;
+  next.motto = String(next.motto ?? '').replace(/[\r\n]+/g, ' ').slice(0, 80);
+  next.mottoSplash = next.mottoSplash !== false;
   next.syncRemindOnQuit = next.syncRemindOnQuit !== false;
   next.syncAutoCheck = next.syncAutoCheck !== false;
   next.portalMode = next.portalMode === 'remote' ? 'remote' : 'local';

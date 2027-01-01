@@ -852,3 +852,11 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .pl-meta { color: #64748b; font-size: 12px; white-space: nowrap; }
 .pl-detail { padding: 0 8px 8px 36px; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
 .pl-edit { display: flex; flex-direction: column; gap: 6px; padding: 8px; }
+
+/* ✨ 회사 문구 */
+.topbar .motto { margin-left: 10px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #fde68a; background: rgba(245, 158, 11, .12); border: 1px solid rgba(245, 158, 11, .35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 38vw; }
+.motto-splash { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at center, #1e293b 0%, #0b0f14 70%); animation: motto-fade 2.6s ease forwards; cursor: pointer; }
+.motto-splash-text { text-align: center; color: #f8fafc; font-size: 40px; font-weight: 800; letter-spacing: 1px; animation: motto-rise 1s ease; }
+.motto-splash-text .motto-sub { margin-top: 14px; font-size: 22px; font-weight: 600; color: #fbbf24; }
+@keyframes motto-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@keyframes motto-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }

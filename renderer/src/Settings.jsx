@@ -250,6 +250,19 @@ export default function Settings({ onClose, onChanged, agents = [], focus = '' }
           </div>
         </section>
 
+        {/* ✨ 회사 문구 */}
+        <section data-group="app">
+          <h3>✨ 회사 문구</h3>
+          <div className="card">
+            <input style={{ width: '100%' }} maxLength={80} value={settings.motto ?? ''} placeholder="예: 나답게, 당당하게, 줏대 있게 — 체계적으로 하나씩" onChange={(e) => patch({ motto: e.target.value })} />
+            <label className="switch" style={{ marginTop: 8 }}>
+              <input type="checkbox" checked={settings.mottoSplash !== false} onChange={(e) => patch({ mottoSplash: e.target.checked })} />
+              <span>프로그램을 켤 때 문구를 크게 보여 주기</span>
+            </label>
+            <p className="hint">맨 위 회사 이름 옆에 늘 보여요. " — " 뒤는 시작 화면에서 둘째 줄로 나와요. 비우면 숨겨져요.</p>
+          </div>
+        </section>
+
         {/* 업데이트 */}
         <section data-group="app">
           <h3>🔄 업데이트</h3>

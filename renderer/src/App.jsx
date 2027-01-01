@@ -84,6 +84,8 @@ export default function App() {
   const agentsRef = useRef([]);
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
+  const [motto, setMotto] = useState('');
+  const [splash, setSplash] = useState('');
   const [apRunning, setApRunning] = useState(false); // 🤖 자율 모드 진행 중 표시
   const [prCounts, setPrCounts] = useState({}); // 🔀 프로젝트별 열린 PR 수
   const [prPreview, setPrPreview] = useState(null); // ▶ PR 작업 폴더 미리보기 ("이름#PR3")
@@ -314,8 +316,16 @@ export default function App() {
   }, [mic]);
   // 음성 설정 불러오기 (설정 창을 닫을 때마다 다시)
   useEffect(() => {
-    if (modal === null) api.settings.get().then((r) => { voiceCfg.current = r.settings || {}; }).catch(() => {});
+    if (modal === null) api.settings.get().then((r) => { voiceCfg.current = r.settings || {}; setMotto(r.settings?.motto || ''); }).catch(() => {});
   }, [modal]);
+  // ✨ 회사 문구: 켤 때 한 번 크게
+  useEffect(() => {
+    api.settings.get().then((r) => {
+      const m = r.settings?.motto || '';
+      setMotto(m);
+      if (m && r.settings?.mottoSplash !== false) { setSplash(m); setTimeout(() => setSplash(''), 2600); }
+    }).catch(() => {});
+  }, []);
 
   function askTerm(term) {
     setInput(`"${term}"이(가) 뭐야? 우리 회사 일에 빗대서 쉽게 설명해줘`);
@@ -332,10 +342,16 @@ export default function App() {
 
   return (
     <div className="app">
+      {splash && (
+        <div className="motto-splash" onClick={() => setSplash('')}>
+          <div className="motto-splash-text">{splash.split(/\s+—\s+/).map((part, i) => <div key={i} className={i ? 'motto-sub' : ''}>{part}</div>)}</div>
+        </div>
+      )}
       <header className="topbar">
         <span className="logo">🏢</span>
         <strong>{info?.name ?? '...'}</strong>
         <span className="sub">CEO 집무실 · v{info?.version}</span>
+        {motto && <span className="motto" title="⚙️ 설정에서 바꿀 수 있어요">✨ {motto}</span>}
         {approvals.length > 0 && <span className="inbox">📥 결재 대기 {approvals.length}</span>}
         {update?.status === 'available' && (
           <button className="update-btn" onClick={() => api.update.download().catch((e) => flash('⚠️ ' + cleanError(e)))} title={update.notes || ''}>
