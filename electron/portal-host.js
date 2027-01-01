@@ -71,8 +71,7 @@ async function installNode() {
   const folder = file.replace(`.${ext}`, '');
   fs.rmSync(path.join(d, folder), { recursive: true, force: true });
   if (isWin) {
-    const AdmZip = require('adm-zip');
-    new AdmZip(dest).extractAllTo(d, true);
+    require('./safezip').extract(dest, d);
   } else {
     await new Promise((res, rej) => execFile('tar', ['-xzf', dest, '-C', d], (e) => (e ? rej(e) : res())));
   }

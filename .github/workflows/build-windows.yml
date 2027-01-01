@@ -12,14 +12,32 @@ permissions:
   contents: write
 
 jobs:
+  # ✅ 테스트가 하나라도 실패하면 설치 파일을 만들지 않는다 (배포 막기)
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Run tests
+        run: npm test
+      - name: Check production dependencies for critical vulnerabilities
+        run: npm audit --omit=dev --audit-level=critical
+
   build:
+    needs: test
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
 
       - run: npm ci

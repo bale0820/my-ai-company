@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
-const AdmZip = require('adm-zip');
+const safezip = require('./safezip');
 const { XMLParser } = require('fast-xml-parser');
 
 let DIR = null;
@@ -96,8 +96,8 @@ function colIndex(ref) {
   return n - 1;
 }
 function parseXlsx(buf) {
-  const zip = new AdmZip(buf);
-  const read = (p) => { const e = zip.getEntry(p); return e ? e.getData().toString('utf8') : null; };
+  const zip = safezip.open(buf);
+  const read = (p) => { const d = safezip.readEntry(zip, p); return d ? d.toString('utf8') : null; };
   const shared = [];
   const ss = read('xl/sharedStrings.xml');
   if (ss) for (const si of arr(xml.parse(ss).sst?.si)) {
@@ -135,10 +135,10 @@ function parseXlsx(buf) {
   return tables;
 }
 function parseDocx(buf) {
-  const zip = new AdmZip(buf);
-  const e = zip.getEntry('word/document.xml');
-  if (!e) throw new Error('Word 문서 내용을 찾지 못했어요');
-  const x = e.getData().toString('utf8');
+  const zip = safezip.open(buf);
+  const d = safezip.readEntry(zip, 'word/document.xml');
+  if (!d) throw new Error('Word 문서 내용을 찾지 못했어요');
+  const x = d.toString('utf8');
   return x.split(/<\/w:p>/).map((p) => (p.match(/<w:t[^>]*>([^<]*)<\/w:t>/g) || []).map((t) => t.replace(/<[^>]+>/g, '')).join('')).map(decodeEntities).filter((s) => s.trim()).join('\n\n');
 }
 function decodeEntities(s) {

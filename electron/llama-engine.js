@@ -127,13 +127,7 @@ function findFile(dir, name) {
 async function extract(archive, dir) {
   fs.mkdirSync(dir, { recursive: true });
   if (archive.endsWith('.zip')) {
-    const AdmZip = require('adm-zip');
-    const zip = new AdmZip(archive);
-    for (const e of zip.getEntries()) {
-      const target = path.resolve(dir, e.entryName);
-      if (!target.startsWith(path.resolve(dir) + path.sep)) throw new Error('엔진 압축 파일이 이상해요 (경로 오류)');
-    }
-    zip.extractAllTo(dir, true);
+    require('./safezip').extract(archive, dir);
   } else {
     await require('tar').x({ file: archive, cwd: dir, filter: (p) => !p.split(/[\\/]/).includes('..') });
   }

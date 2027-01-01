@@ -444,16 +444,7 @@ async function downloadRelease(fullName, asset, { hint } = {}) {
   if (/\.zip$/i.test(safeName)) {
     progress('압축 푸는 중', 0.97);
     const outDir = path.join(relDir, safeName.replace(/\.zip$/i, ''));
-    const zip = new (require('adm-zip'))(dest);
-    for (const e of zip.getEntries()) {
-      const target = path.resolve(outDir, e.entryName);
-      if (!target.startsWith(path.resolve(outDir) + path.sep)) continue; // 폴더 밖으로 나가는 경로 차단 (zip slip)
-      if (e.isDirectory) fs.mkdirSync(target, { recursive: true });
-      else {
-        fs.mkdirSync(path.dirname(target), { recursive: true });
-        fs.writeFileSync(target, e.getData());
-      }
-    }
+    require('./safezip').extract(dest, outDir, { maxTotalBytes: 2 * 1024 ** 3 }); // 🔒 경로·링크·크기 검사
     fs.rmSync(dest, { force: true });
   }
   progress('완료', 1);

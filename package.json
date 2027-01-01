@@ -1,6 +1,6 @@
 {
   "name": "my-ai-company",
-  "version": "0.46.0",
+  "version": "0.47.0",
   "description": "AI 직원들이 일하는 나만의 가상 회사 프로그램",
   "main": "electron/main.js",
   "type": "commonjs",
@@ -9,7 +9,7 @@
     "build:ui": "vite build --config renderer/vite.config.js",
     "start": "npm run build:ui && electron .",
     "dist": "npm run build:ui && electron-builder --win --publish never",
-    "test": "node test/pr-engine.test.js && node test/autopilot.test.js && node test/datastore.test.js && node test/trainer.test.js && node test/local-agent.test.js && node test/connectcode.test.js && node test/homeserver.test.js && node test/lab.test.js && node test/plans.test.js && node test/legal.test.js"
+    "test": "node test/pr-engine.test.js && node test/autopilot.test.js && node test/datastore.test.js && node test/trainer.test.js && node test/local-agent.test.js && node test/connectcode.test.js && node test/homeserver.test.js && node test/lab.test.js && node test/plans.test.js && node test/legal.test.js && node test/safezip.test.js"
   },
   "author": "bale0820",
   "build": {
@@ -75,25 +75,25 @@
     "@anthropic-ai/claude-agent-sdk": "^0.3.351",
     "@anthropic-ai/sdk": "^1.22.0",
     "@openai/codex-sdk": "^0.180.0",
-    "adm-zip": "^0.5.18",
+    "adm-zip": "^0.7.2",
     "diff": "^10.0.1",
     "dotenv": "^16.4.5",
     "electron-updater": "^6.8.11",
     "express": "^4.21.0",
     "fast-xml-parser": "^5.12.2",
     "isomorphic-git": "^1.45.16",
-    "npm": "^10.9.11",
+    "npm": "^11.21.3",
     "openai": "^7.77.0",
     "qrcode": "^1.5.4",
-    "tar": "^7.5.24",
+    "tar": "^8.2.4",
     "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.0",
     "concurrently": "^9.0.0",
     "cross-env": "^7.0.3",
-    "electron": "^33.0.0",
-    "electron-builder": "^25.1.8",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "vite": "^5.4.0",

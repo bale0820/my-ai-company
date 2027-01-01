@@ -79,10 +79,7 @@ async function installEngine() {
       fs.rmSync(dir, { recursive: true, force: true });
       fs.mkdirSync(dir, { recursive: true });
       if (archive.endsWith('.zip')) {
-        const AdmZip = require('adm-zip');
-        const zip = new AdmZip(archive);
-        for (const e of zip.getEntries()) if (!path.resolve(dir, e.entryName).startsWith(path.resolve(dir) + path.sep)) throw new Error('엔진 압축 파일이 이상해요');
-        zip.extractAllTo(dir, true);
+        require('./safezip').extract(archive, dir);
       } else {
         await require('tar').x({ file: archive, cwd: dir, filter: (p) => !p.split(/[\\/]/).includes('..') });
       }
