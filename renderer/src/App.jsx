@@ -25,7 +25,7 @@ import EnhanceButton from './PromptEnhancer.jsx';
 import { startRecording, stopRecording, cancelRecording, speak, stopSpeaking } from './voice.js';
 import { cleanError } from './util.js';
 
-export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝' };
+export const AVATAR = { office: '🕴️', planning: '🧑‍💼', dev: '🧑‍💻', qa: '🕵️', design: '🧑‍🎨', docs: '✍️', edu: '🧑‍🏫', biz: '🤝', customer: '🙋', legal: '🧑‍⚖️' };
 
 const api = window.company;
 

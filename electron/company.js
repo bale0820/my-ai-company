@@ -87,6 +87,17 @@ function loadDepartments() {
       changed = true;
     }
   }
+  // v0.44: ⚖️ 법무팀 추가 (한 번만 — 지운 사람은 다시 안 넣음)
+  const migLegal = path.join(DIR, '.mig-legal');
+  if (!fs.existsSync(migLegal)) {
+    const def = DEFAULT_DEPARTMENTS.find((d) => d.id === 'legal');
+    if (def && !list.some((d) => d.id === 'legal')) {
+      const at = list.findIndex((d) => d.id === 'customer');
+      list.splice(at >= 0 ? at + 1 : list.length, 0, JSON.parse(JSON.stringify(def)));
+      changed = true;
+    }
+    try { fs.writeFileSync(migLegal, '1'); } catch {}
+  }
   // v0.34: 개발팀에 💻 사내 AI 개발자 추가 (한 번만 — 지운 사람은 다시 안 넣음)
   const migDev = path.join(DIR, '.mig-devlocal');
   if (!fs.existsSync(migDev)) {
@@ -469,6 +480,7 @@ const PROGRAM_MANUAL = `[프로그램 사용법 요약]
 - ⚙️ 설정: Claude 로그인/API 키, GPT 엔진 설치·ChatGPT 로그인, 연결 방식, 짝꿍 리뷰, 폰 리모컨
 - 🥊 교차 검토(설정 → 짝꿍 리뷰): Claude가 만든 건 GPT가, GPT가 만든 건 Claude가 리뷰 (같은 급 모델로 자동 교체)
 - 🔁 한도 자동 전환(설정): Claude/GPT 한도·과부하 오류면 다른 회사 모델 → 사내 AI(대화만) 순으로 넘겨 이어서 처리, 걸린 회사는 30분 건너뜀
+- ⚖️ 법무팀(법무팀장 정법무): 계약서·이용약관·개인정보처리방침·견적서 조건 검토와 초안(조항별 위험도·이유·고친 문장), 프로젝트 오픈소스 라이선스·저작권 확인. 사무실에서 정법무를 눌러 파일을 붙이거나 내용을 붙여 넣고 "검토해 줘". 변호사가 아니라서 중요한 건 전문가 상담 권고
 - 🤝 고객팀(상단 🤝 고객 버튼): 고객 포털 서버(저전력 홈서버, Docker)와 연결. 고객이 초대 코드로 가입해 요청을 보내면 1분마다 가져와 고객팀장 한소통이 요약 + 확인 질문 초안 작성 → CEO가 고쳐서 보내기 → 요구사항 정의서·견적서 PDF 작성 → 고객 승인 → CEO 승인 시 프로젝트 생성(docs/REQUIREMENTS.md) + 개발팀 배정 → 시연 → 납품·검수 승인. 고객에게 나가는 글은 항상 CEO가 보내기를 눌러야 나감. ⚙️ 서버 연결에서 ▶ 이 PC에서 바로 실행(설치 없이, Node.js 자동) 또는 다른 서버 연결 선택, 🌐 Cloudflare Tunnel로 인터넷 공개(임시 주소/내 도메인). 서버 설치 파일(zip)도 여기서 만듦
 - 🔗 서버 연결 코드: 서버에서 ./portal.sh install 또는 ./portal.sh connect → MYCO1- 한 줄 → 🤝 고객 → 서버 → 🖥️ 다른 서버에 연결 → 🔗 연결 코드 붙여넣기. 밖에서도 쓰려면 서버에서 ./portal.sh tunnel (계정 없이). 이 PC 실행 모드에서도 연결 코드 만들기 가능
 - 🎯 계획: 위 탭 🎯 계획 → 맨 위 「지금 할 일」에서 ▶ 시작 / ✅ 완료(다음 할 일이 자동으로 진행 중) · 상태 바꾸기(할 일·진행 중·완료·보류) · 분야별 보기 · ➕ 추가 · ✏️ 고치기 · ↑↓ 순서 · 메모. 비서실장은 진행 중·다음 할 일을 알고 있음
