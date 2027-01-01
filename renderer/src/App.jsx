@@ -17,7 +17,6 @@ import ProjectSync, { CloneModal } from './ProjectSync.jsx';
 import ProjectPRs from './ProjectPRs.jsx';
 import AutoPilot from './AutoPilot.jsx';
 import Lab from './Lab.jsx';
-import TradeTabs from './StockBot.jsx';
 import DataStore from './DataStore.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
@@ -443,7 +442,6 @@ export default function App() {
             <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>🎮 게임</button>
             <button className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>🗄️ 데이터</button>
             <button className={tab === 'auto' ? 'on' : ''} onClick={() => setTab('auto')}>🤖 자율{apRunning ? ' ●' : ''}</button>
-            <button className={tab === 'trade' ? 'on' : ''} onClick={() => setTab('trade')}>📈 투자</button>
             <button className={tab === 'lab' ? 'on' : ''} onClick={() => setTab('lab')}>🧪 실험실</button>
             <button className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>🧰 앱 마켓</button>
             {/* 프로젝트 도구: 왼쪽에서 프로젝트를 골랐을 때만 */}
@@ -545,7 +543,6 @@ export default function App() {
           {tab === 'game' && <GameStudio flash={flash} agents={agents} />}
 
           {tab === 'data' && <DataStore agents={agents} projects={projects} flash={flash} />}
-          {tab === 'trade' && <TradeTabs departments={departments} agents={agents} flash={flash} />}
           {tab === 'lab' && <Lab agents={agents} flash={flash} />}
           {tab === 'auto' && <AutoPilot projects={projects} project={project} agents={agents} flash={flash} onOpenPR={(name) => { const p = projects.find((x) => x.name === name); if (p && current) open(current, p); setTab('pr'); }} />}
           {tab === 'market' && <Market onImported={(name) => flash(`📂 "${name}" 프로젝트로 가져왔어요. 직원에게 분석이나 수정을 시켜 보세요`)} />}
