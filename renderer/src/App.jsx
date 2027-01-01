@@ -85,6 +85,8 @@ export default function App() {
   const [diag, setDiag] = useState(null); // 🩺 마지막 자가 진단 요약
   const [settingsFocus, setSettingsFocus] = useState('');
   const [motto, setMotto] = useState('');
+  // 창 제목(맨 위 제목 줄)에도 문구를 늘 보이게
+  useEffect(() => { document.title = motto ? `${motto} · My AI Company` : 'My AI Company'; }, [motto]);
   const [splash, setSplash] = useState('');
   const [apRunning, setApRunning] = useState(false); // 🤖 자율 모드 진행 중 표시
   const [prCounts, setPrCounts] = useState({}); // 🔀 프로젝트별 열린 PR 수
@@ -347,11 +349,15 @@ export default function App() {
           <div className="motto-splash-text">{splash.split(/\s+—\s+/).map((part, i) => <div key={i} className={i ? 'motto-sub' : ''}>{part}</div>)}</div>
         </div>
       )}
+      {motto && (
+        <div className="motto-bar" title="⚙️ 설정 → ✨ 회사 문구에서 바꿀 수 있어요">
+          {motto.split(/\s+—\s+/).map((part, i) => <span key={i} className={i ? 'motto-bar-sub' : 'motto-bar-main'}>{i ? ' · ' : '✨ '}{part}</span>)}
+        </div>
+      )}
       <header className="topbar">
         <span className="logo">🏢</span>
         <strong>{info?.name ?? '...'}</strong>
         <span className="sub">CEO 집무실 · v{info?.version}</span>
-        {motto && <span className="motto" title="⚙️ 설정에서 바꿀 수 있어요">✨ {motto}</span>}
         {approvals.length > 0 && <span className="inbox">📥 결재 대기 {approvals.length}</span>}
         {update?.status === 'available' && (
           <button className="update-btn" onClick={() => api.update.download().catch((e) => flash('⚠️ ' + cleanError(e)))} title={update.notes || ''}>

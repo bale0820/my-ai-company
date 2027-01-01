@@ -860,3 +860,8 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .motto-splash-text .motto-sub { margin-top: 14px; font-size: 22px; font-weight: 600; color: #fbbf24; }
 @keyframes motto-rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes motto-fade { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+
+/* ✨ 회사 문구: 맨 위 띠 (항상 보임) */
+.motto-bar { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; gap: 2px; padding: 5px 12px; background: linear-gradient(90deg, rgba(245,158,11,.10), rgba(245,158,11,.22), rgba(245,158,11,.10)); border-bottom: 1px solid rgba(245,158,11,.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.motto-bar-main { font-size: 14px; font-weight: 800; color: #fde68a; letter-spacing: .5px; }
+.motto-bar-sub { font-size: 13px; font-weight: 600; color: #fbbf24; }
