@@ -236,6 +236,10 @@ contextBridge.exposeInMainWorld('company', {
     maskError: (log, ids) => call('sec:maskError', { log, ids }),
     openDir: (dir) => call('sec:openDir', { dir }),
   },
+  make: {
+    understand: (text) => call('make:understand', { text }),
+    build: (plan, limits) => call('make:build', { plan, limits }),
+  },
   plan: {
     list: () => call('plan:list'),
     add: (o) => call('plan:add', o),

@@ -865,3 +865,14 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .motto-bar { flex: 0 0 auto; display: flex; justify-content: center; align-items: center; gap: 2px; padding: 5px 12px; background: linear-gradient(90deg, rgba(245,158,11,.10), rgba(245,158,11,.22), rgba(245,158,11,.10)); border-bottom: 1px solid rgba(245,158,11,.35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .motto-bar-main { font-size: 14px; font-weight: 800; color: #fde68a; letter-spacing: .5px; }
 .motto-bar-sub { font-size: 13px; font-weight: 600; color: #fbbf24; }
+
+/* 🪄 무엇이든 만들기 */
+.any-btn { background: linear-gradient(90deg, #7c3aed, #db2777) !important; color: #fff !important; font-weight: 700; border: none !important; }
+.any-back { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: grid; place-items: center; z-index: 60; }
+.any-modal { width: min(620px, 94vw); max-height: 88vh; overflow: auto; background: #111827; border: 1px solid #374151; border-radius: 14px; padding: 18px; color: #e5e7eb; }
+.any-modal .spread { display: flex; justify-content: space-between; align-items: center; }
+.any-modal textarea, .any-modal input, .any-modal select { width: 100%; background: #0f141b; color: #e5e7eb; border: 1px solid #2b3440; border-radius: 8px; padding: 8px 10px; box-sizing: border-box; font: inherit; }
+.any-modal .row input { width: auto; }
+.any-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.any-kind { display: flex; gap: 10px; align-items: center; background: #0f141b; border: 1px solid #2b3440; border-radius: 10px; padding: 10px; margin: 10px 0; }
+.any-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #94a3b8; margin-top: 6px; }

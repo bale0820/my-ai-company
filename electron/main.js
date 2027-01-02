@@ -557,6 +557,11 @@ async function applyConnectCode(code, urlOverride) {
 }
 handle('cust:applyCode', ({ code }) => applyConnectCode(code));
 
+// 🪄 무엇이든 만들기
+const anything = require('./anything');
+handle('make:understand', ({ text }) => anything.understand(text));
+handle('make:build', ({ plan, limits }) => anything.build(plan, limits || {}));
+
 // 📋 내 계획 (하나씩 진행)
 const plans = require('./plans');
 handle('plan:list', () => plans.list());
@@ -817,6 +822,7 @@ app.whenReady().then(async () => {
   datastore.init({ companyDir: COMPANY_DIR, bus: company.bus, localAI: { chat: (a) => localAI.chat(a), embed: (t) => localAI.embed(t) } });
   secretspec.init({ companyDir: COMPANY_DIR, datastore, company, localAI: { chat: (a) => localAI.chat(a) }, buildEnv: (x) => require('./runtimes').buildEnv(x), nodePath: () => process.execPath, pythonExe: () => require('./runtimes').pythonExe(), bus: company.bus });
   plans.init({ dataDir: COMPANY_DIR, bus: company.bus });
+  anything.init({ company, autopilot });
   lab.init({ dataDir: COMPANY_DIR, getSettings: settings.getSettings, bus: company.bus, platform: process.env.MYCO_TEST_PLATFORM || undefined });
   homeserver.init({ platform: process.env.MYCO_TEST_PLATFORM || undefined, portalDir: PORTAL_DIR, bus: company.bus, getSettings: settings.getSettings, setSettings: (p) => settings.setSettings(p), applyCode: applyConnectCode, app });
   homeserver.boot();

@@ -8,3 +8,4 @@ runtimes/
 
 # 테스트 자료는 올린다
 !test/fixtures/*.log
+.tmp-any-*/

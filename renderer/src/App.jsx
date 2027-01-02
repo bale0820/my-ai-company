@@ -18,6 +18,7 @@ import ProjectPRs from './ProjectPRs.jsx';
 import AutoPilot from './AutoPilot.jsx';
 import Lab from './Lab.jsx';
 import Plan from './Plan.jsx';
+import Anything from './Anything.jsx';
 import DataStore from './DataStore.jsx';
 import Loops from './Loops.jsx';
 import GameStudio from './GameStudio.jsx';
@@ -379,12 +380,14 @@ export default function App() {
           🩺{diag ? (diag.fail ? ` ${diag.fail}` : diag.warn ? ` ${diag.warn}` : '') : ''}
         </button>
         <button className="settings-btn" onClick={() => setModal('knowledge')} title="지식 창고: 직원에게 가르친 내용">📚 지식</button>
+        <button className="any-btn" onClick={() => setModal('anything')} title="만들고 싶은 걸 한 줄로 적으면 알아서 만들어요">🪄 무엇이든 만들기</button>
         <button className="settings-btn" onClick={() => setModal('settings')}>⚙️ 설정</button>
         </div>
       </header>
       {modal === 'usage' && <UsageModal models={models} onChangeModel={changeModel} onClose={() => { setModal(null); refreshCost(); }} />}
       {modal === 'clone' && <CloneModal onClose={() => setModal(null)} onCloned={async (r) => { setProjects(await api.projects.list()); flash(`📥 「${r.name}」을 가져왔어요`); }} />}
       {modal === 'knowledge' && <Knowledge onClose={() => setModal(null)} />}
+      {modal === 'anything' && <Anything flash={flash} onClose={() => setModal(null)} onOpenAuto={() => setTab('auto')} />}
       {modal === 'settings' && <Settings agents={agents} focus={settingsFocus} onClose={() => { setModal(null); setSettingsFocus(''); }} onChanged={refreshAgents} />}
       {modal === 'customers' && (
         <Customers
