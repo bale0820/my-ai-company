@@ -8,6 +8,7 @@ const STATUS = {
   running: ['🚀 진행 중', 'run'],
   pausing: ['⏸ 멈추는 중', 'meh'],
   paused: ['⏸ 일시정지', 'meh'],
+  waiting: ['⏳ 한도 대기', 'meh'],
   done: ['🏁 완료', 'ok'],
   stopped: ['⏹ 멈춤', 'meh'],
   failed: ['❌ 실패', 'bad'],
@@ -26,7 +27,7 @@ export default function AutoPilot({ projects, project, agents, flash, onOpenPR }
     return () => { off(); clearInterval(t); };
   }, []);
   if (!runs) return <p className="muted">불러오는 중...</p>;
-  const current = runs.find((r) => ['planning', 'planned', 'running', 'pausing', 'paused'].includes(r.status));
+  const current = runs.find((r) => ['planning', 'planned', 'running', 'pausing', 'paused', 'waiting'].includes(r.status));
   const past = runs.filter((r) => r !== current);
   return (
     <div className="ap">
@@ -154,10 +155,17 @@ function RunView({ run, agents, flash, now, onOpenPR }) {
       </div>
       {editable && run.planText && <details className="small"><summary>기획 담당의 원래 계획 보기</summary><pre className="pr-out">{run.planText}</pre></details>}
 
+      {run.status === 'waiting' && (
+        <div className="ap-wait">
+          <b>⏳ 한도 대기 중</b> · {run.waitUntil > now ? `약 ${Math.max(1, Math.ceil((run.waitUntil - now) / 60000))}분 뒤 (${new Date(run.waitUntil).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}) 자동으로 이어서 해요` : '곧 다시 시도해요'}
+          <div className="small muted">Claude·GPT 모두 한도라 기다려요. 끝난 작업은 그대로 두고, 끊어진 작업부터 이어서 해요. 기다리는 시간은 ⏱️ 시간 한도에 안 세요.{run.waitReason ? ` (사유: ${run.waitReason.slice(0, 80)})` : ''}</div>
+        </div>
+      )}
       <div className="row" style={{ gap: 6, marginTop: 10 }}>
+        {run.status === 'waiting' && <button disabled={!!busy} onClick={() => act('try', () => api.autopilot.tryNow(run.id))} title="구독을 올렸거나 GPT를 연결했거나 한도가 풀린 걸 알 때">{busy === 'try' ? '⏳' : '⚡ 지금 바로 시도'}</button>}
         {(run.status === 'planned' || run.status === 'paused') && <button disabled={!!busy || !tasks.length} onClick={startRun}>{busy === 'start' ? '⏳' : run.status === 'planned' ? '🚀 시작' : '▶ 이어하기'}</button>}
         {run.status === 'running' && <button className="ghost" disabled={!!busy} onClick={() => act('pause', () => api.autopilot.pause(run.id))}>⏸ 이 작업 끝나면 멈추기</button>}
-        {['running', 'pausing', 'planned', 'paused'].includes(run.status) && <button className="ghost danger" disabled={!!busy} onClick={() => { if (confirm('지금 멈출까요? 하던 작업은 중단되고, 여기까지 한 내용은 PR에 남아요.')) act('stop', () => api.autopilot.stop(run.id)); }}>⏹ 멈추기</button>}
+        {['running', 'pausing', 'planned', 'paused', 'waiting'].includes(run.status) && <button className="ghost danger" disabled={!!busy} onClick={() => { if (confirm('지금 멈출까요? 하던 작업은 중단되고, 여기까지 한 내용은 PR에 남아요.')) act('stop', () => api.autopilot.stop(run.id)); }}>⏹ 멈추기</button>}
       </div>
       <ul className="pr-log small ap-log">
         {[...(run.log || [])].reverse().slice(0, 12).map((l, i) => <li key={i}><span className="muted">{new Date(l.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}</span> {l.text}</li>)}

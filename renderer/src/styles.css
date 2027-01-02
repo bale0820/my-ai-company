@@ -876,3 +876,4 @@ button.enhance-btn:disabled { opacity: .35; cursor: default; }
 .any-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .any-kind { display: flex; gap: 10px; align-items: center; background: #0f141b; border: 1px solid #2b3440; border-radius: 10px; padding: 10px; margin: 10px 0; }
 .any-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: #94a3b8; margin-top: 6px; }
+.ap-wait { margin-top: 10px; padding: 10px; border: 1px solid rgba(245,158,11,.45); background: rgba(245,158,11,.08); border-radius: 8px; }

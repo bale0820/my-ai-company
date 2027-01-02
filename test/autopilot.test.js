@@ -83,5 +83,82 @@ const waitDone = async () => { for (let i = 0; i < 600; i++) { const r = ap.list
   ap.start(run.id); ap.pause(run.id);
   run = await waitDone(); assert.equal(run.status, 'paused');
   console.log('3 ok: 일시정지', run.tasks.map((t) => t.status).join(','));
+
+  // 4) ⏳ 한도 대기: 한도 오류 → 실패 대신 대기 → 시간이 되면 끊어진 작업부터 자동으로 이어서
+  const now0 = Date.parse('2027-01-02T06:00:00Z');
+  assert.equal(ap._parseResetAt('Claude AI usage limit reached|' + Math.floor((now0 + 2 * 3600000) / 1000), now0), now0 + 2 * 3600000 + 60000, 'Claude Code 형식 (epoch)');
+  assert.equal(ap._parseResetAt('Rate limit. Please try again in 20 minutes', now0), now0 + 20 * 60000 + 60000);
+  assert.equal(ap._parseResetAt('한도 초과: 45분 후 다시 시도', now0), now0 + 45 * 60000 + 60000);
+  assert.equal(ap._parseResetAt('429 Too Many Requests', now0), now0 + 30 * 60000, '못 찾으면 30분');
+  assert.equal(ap._parseResetAt('retry after 5 seconds', now0), now0 + 5 * 60000, '최소 5분');
+  assert.equal(ap._parseResetAt('limit reached|' + Math.floor((now0 + 5 * 86400000) / 1000), now0), now0 + 24 * 3600000, '최대 24시간');
+  const d = new Date(now0); d.setHours(17, 0, 0, 0); if (d.getTime() <= now0) d.setDate(d.getDate() + 1);
+  assert.equal(ap._parseResetAt('usage limit reached, resets 5pm', now0), d.getTime() + 60000, '시각 형식');
+
+  await prs.close(ap.list()[0].prId).catch(() => {});
+  ap.stop(ap.list()[0].id);
+  spent = 0; calls.length = 0;
+  let limitOnce = true;
+  const realWork = fake.work;
+  fake.work = async function (agentId, project, message, opts) {
+    if (agentId === 'qa' && limitOnce) { limitOnce = false; throw new Error('Claude AI usage limit reached|' + Math.floor((Date.now() + 40 * 60000) / 1000)); }
+    return realWork.call(this, agentId, project, message, opts);
+  };
+  const powers = []; bus.on('autopilot-power', (p) => powers.push(p.on));
+  script = { dev: [(dd) => fs.writeFileSync(path.join(dd, 'w1.txt'), '1')], qa: [(dd) => fs.writeFileSync(path.join(dd, 'w2.txt'), '2')] };
+  run = await ap.plan({ project: 'shop', goal: '네 번째 목표', budgetUsd: 5, hours: 1 });
+  ap.start(run.id);
+  run = await waitDone();
+  assert.equal(run.status, 'waiting', run.stopReason);
+  assert.deepEqual(run.tasks.map((t) => t.status), ['done', 'todo'], '끝난 건 그대로, 끊어진 건 할 일로');
+  assert(run.waitUntil > Date.now() + 35 * 60000 && run.waitUntil < Date.now() + 45 * 60000, '오류에 적힌 시각 + 1분');
+  assert.equal(powers[powers.length - 1], true, '기다리는 동안 절전 막기 유지');
+  await assert.rejects(ap.plan({ project: 'shop', goal: 'x' }), /진행 중/);
+  const elapsedAtWait = run.elapsedBefore;
+  // 아직 시간이 안 됐으면 그대로
+  ap._checkWaiting(Date.now());
+  assert.equal(ap.list()[0].status, 'waiting');
+  // 시간이 되면 자동으로 이어서
+  ap._checkWaiting(run.waitUntil + 1);
+  run = await waitDone();
+  assert.equal(run.status, 'done', run.stopReason);
+  assert(calls.filter((c) => c.agentId === 'dev').length === 1, '끝난 작업은 다시 안 함');
+  assert(fs.existsSync(path.join(prs.get(run.prId).dir, 'w2.txt')), '끊어진 작업부터 이어서 완료');
+  assert(run.log.some((l) => /한도 대기 끝/.test(l.text)));
+  assert(run.elapsedBefore - elapsedAtWait < 60000, '기다린 시간은 시간 한도에 안 셈');
+  assert.equal(powers[powers.length - 1], false);
+  console.log('4 ok: ⏳ 한도 대기 → 자동 이어하기');
+
+  // 5) ⚡ 지금 바로 시도 · 대기 중 멈추기
+  await prs.close(run.prId).catch(() => {});
+  limitOnce = true;
+  script = { dev: [() => {}], qa: [() => {}] };
+  spent = 0;
+  run = await ap.plan({ project: 'shop', goal: '다섯 번째 목표', budgetUsd: 5 });
+  ap.start(run.id);
+  run = await waitDone();
+  assert.equal(run.status, 'waiting');
+  ap.tryNow(run.id);
+  run = await waitDone();
+  assert.equal(run.status, 'done', run.stopReason);
+  assert.throws(() => ap.tryNow(run.id), /한도 대기 중인 작업이 아니에요/);
+  await prs.close(run.prId).catch(() => {});
+  limitOnce = true;
+  spent = 0;
+  run = await ap.plan({ project: 'shop', goal: '여섯 번째 목표', budgetUsd: 5 });
+  ap.start(run.id);
+  run = await waitDone();
+  assert.equal(run.status, 'waiting');
+  await ap.stop(run.id);
+  assert.equal(ap.list()[0].status, 'stopped');
+  assert.equal(powers[powers.length - 1], false, '대기 중 멈추면 절전 막기 해제');
+  // 한도가 아닌 오류는 예전처럼 실패
+  fake.work = async () => { throw new Error('파일을 찾을 수 없어요'); };
+  spent = 0;
+  run = await ap.plan({ project: 'shop', goal: '일곱 번째 목표', budgetUsd: 5 });
+  ap.start(run.id);
+  run = await waitDone();
+  assert.equal(run.status, 'failed');
+  console.log('5 ok: ⚡ 지금 바로 시도 · 대기 중 멈추기 · 일반 오류는 실패');
   console.log('ALL OK');
 })().catch((e) => { console.error('FAIL', e); process.exit(1); });

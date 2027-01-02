@@ -284,6 +284,7 @@ contextBridge.exposeInMainWorld('company', {
     platform: process.env.MYCO_TEST_PLATFORM || process.platform, // 테스트용 덮어쓰기 (개발 전용)
   },
   autopilot: {
+    tryNow: (id) => call('ap:tryNow', { id }),
     list: () => call('ap:list'),
     plan: (opts) => call('ap:plan', opts),
     edit: (id, tasks) => call('ap:edit', { id, tasks }),

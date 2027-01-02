@@ -5,9 +5,11 @@
 //   4) 다 끝나면 🔁 리뷰 → 지적이 있으면 한 번 고침 → (선택) 검사·리뷰 통과 시 ✅ 자동 합치기
 // 안전장치: 💰 예산 · ⏱️ 시간 · 🔢 카드 수 한도, 파일 쓰기만 자동 승인 (명령은 안전한 것만),
 //          ⏸ 일시정지 · ⏹ 멈추기, 프로그램이 꺼지면 멈춤 상태로 저장 → ▶ 이어하기
+// ⏳ 한도 대기: Claude·GPT 모두 한도면 실패 대신 기다렸다가, 풀리면 끊어진 작업부터 자동으로 이어서 (기다린 시간은 시간 한도에 안 셈)
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('crypto');
+const failover = require('../src/failover');
 
 let deps = {}; // { companyDir, company, prs, usage, versions, bus, getSettings, getDepartments }
 let runs = [];
@@ -15,6 +17,8 @@ let loopPromise = null;
 const ctl = { pause: false, stop: false };
 
 const FIX_TRIES = 2;
+const WAIT = { defaultMs: 30 * 60000, minMs: 5 * 60000, maxMs: 24 * 3600000, busyRetryMs: 10 * 60000 };
+let waitTimer = null;
 const LIMITS = { budgetUsd: [0.5, 100], hours: [0.25, 24], maxTasks: [1, 20] };
 const clamp = (v, [lo, hi], d) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : d; };
 
@@ -57,9 +61,13 @@ function init(d) {
     }
   }
   if (dirty) save();
+  clearInterval(waitTimer);
+  waitTimer = setInterval(checkWaiting, 60000);
+  waitTimer.unref?.();
+  if (runs.some((r) => r.status === 'waiting')) deps.bus?.emit('autopilot-power', { on: true });
 }
 
-const active = () => runs.find((r) => ['planned', 'planning', 'running', 'pausing', 'paused'].includes(r.status)) || null;
+const active = () => runs.find((r) => ['planned', 'planning', 'running', 'pausing', 'paused', 'waiting'].includes(r.status)) || null;
 function get(id) {
   const r = runs.find((x) => x.id === id);
   if (!r) throw new Error('없는 자율 작업이에요');
@@ -196,7 +204,8 @@ function editPlan(id, tasks) {
 function start(id) {
   const run = get(id);
   if (loopPromise) throw new Error('이미 실행 중이에요');
-  if (!['planned', 'paused', 'stopped', 'failed'].includes(run.status) || !run.tasks?.length) throw new Error('시작할 수 없는 상태예요');
+  if (!['planned', 'paused', 'stopped', 'failed', 'waiting'].includes(run.status) || !run.tasks?.length) throw new Error('시작할 수 없는 상태예요');
+  const fromWait = run.status === 'waiting';
   const other = active();
   if (other && other.id !== run.id) throw new Error('다른 자율 작업이 진행 중이에요');
   if (run.prId) {
@@ -209,12 +218,13 @@ function start(id) {
   run.startedAt = run.startedAt || Date.now();
   run.segmentStart = Date.now();
   run.stopReason = '';
-  log(run, run.resumed ? '▶ 이어서 시작' : '🚀 시작');
+  run.waitUntil = null;
+  log(run, fromWait ? '⏳→▶ 한도 대기 끝, 끊어진 작업부터 이어서' : run.resumed ? '▶ 이어서 시작' : '🚀 시작');
   run.resumed = true;
   deps.bus?.emit('autopilot-power', { on: true });
   loopPromise = loop(run)
     .catch((err) => finish(run, 'failed', '⚠️ ' + err.message))
-    .finally(() => { loopPromise = null; deps.bus?.emit('autopilot-power', { on: false }); });
+    .finally(() => { loopPromise = null; if (run.status !== 'waiting') deps.bus?.emit('autopilot-power', { on: false }); });
   return run;
 }
 
@@ -238,6 +248,69 @@ function finish(run, status, reason) {
   run.report = report(run);
   log(run, status === 'done' ? '🏁 끝났어요' : status === 'paused' ? `⏸ 멈춤: ${reason}` : `⏹ ${reason}`);
   deps.bus?.emit('autopilot-report', { id: run.id, status, title: `🤖 자율 모드 ${status === 'done' ? '완료' : status === 'paused' ? '일시정지' : '멈춤'} · ${run.project}`, text: run.report.split('\n').slice(0, 3).join(' · ') });
+}
+
+// ── ⏳ 한도 대기 ──────────────────────────────────────────────────
+// 오류 문장에서 한도가 풀리는 시각을 찾는다 (못 찾으면 30분 뒤)
+function parseResetAt(text, now = Date.now()) {
+  const t = String(text || '');
+  let at = null;
+  const epoch = /\|(\d{10})(?!\d)/.exec(t) || /reset[^0-9]{0,20}(\d{10})(?!\d)/i.exec(t); // Claude Code: "usage limit reached|1767331200"
+  if (epoch) at = Number(epoch[1]) * 1000;
+  const rel = /(?:in|after)\s+(\d+(?:\.\d+)?)\s*(second|sec|minute|min|hour|hr)s?/i.exec(t) || /(\d+)\s*(초|분|시간)\s*(?:후|뒤)/.exec(t);
+  if (!at && rel) {
+    const n = Number(rel[1]);
+    const unit = rel[2].toLowerCase();
+    const mult = /^(second|sec|초)/.test(unit) ? 1000 : /^(minute|min|분)/.test(unit) ? 60000 : 3600000;
+    at = now + n * mult;
+  }
+  const retry = /retry[-_ ]after["':\s]+(\d+)/i.exec(t);
+  if (!at && retry) at = now + Number(retry[1]) * 1000;
+  const clock = /resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)/i.exec(t);
+  if (!at && clock) {
+    let h = Number(clock[1]) % 12 + (clock[3].toLowerCase() === 'pm' ? 12 : 0);
+    const d = new Date(now);
+    d.setHours(h, Number(clock[2] || 0), 0, 0);
+    if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+    at = d.getTime();
+  }
+  if (!at || !Number.isFinite(at)) return now + WAIT.defaultMs;
+  return Math.min(now + WAIT.maxMs, Math.max(now + WAIT.minMs, at + 60000)); // 풀린 뒤 1분 여유
+}
+function waitForLimit(run, task, why) {
+  closeSegment(run);
+  task.status = 'todo';
+  task.result = '';
+  if (task.boardId) try { deps.company.updateTask(task.boardId, { status: 'todo' }); } catch {}
+  run.current = null;
+  run.status = 'waiting';
+  run.waitUntil = parseResetAt(why);
+  run.waitReason = String(why || '').slice(0, 200);
+  run.waits = (run.waits || 0) + 1;
+  run.stopReason = '';
+  const mins = Math.round((run.waitUntil - Date.now()) / 60000);
+  log(run, `⏳ 한도에 걸렸어요 (다른 구독으로도 안 됨) → 약 ${mins}분 뒤 「${task.title}」부터 자동으로 이어서 해요`);
+  deps.bus?.emit('autopilot-report', { id: run.id, status: 'waiting', title: `⏳ 자율 모드 한도 대기 · ${run.project}`, text: `약 ${mins}분 뒤 자동으로 이어서 해요` });
+}
+function checkWaiting(now = Date.now()) {
+  for (const run of runs) {
+    if (run.status !== 'waiting' || !run.waitUntil || run.waitUntil > now || loopPromise) continue;
+    try {
+      failover.clearLimits(); // 한도 휴식 기록을 지워야 원래 구독부터 다시 시도한다
+      start(run.id);
+    } catch (err) {
+      run.waitUntil = now + WAIT.busyRetryMs;
+      log(run, `⏳ 아직 이어갈 수 없어요 (${err.message}) → 10분 뒤 다시`);
+    }
+  }
+}
+// ⚡ 기다리지 않고 지금 바로 시도
+function tryNow(id) {
+  const run = get(id);
+  if (run.status !== 'waiting') throw new Error('한도 대기 중인 작업이 아니에요');
+  failover.clearLimits();
+  log(run, '⚡ CEO가 지금 바로 시도');
+  return start(id);
 }
 
 // 진행 중 한도를 넘으면 지금 일하는 직원을 멈춘다
@@ -308,6 +381,7 @@ async function loop(run) {
     try {
       r = await runOne(run, agent.id, msg, task.boardId);
     } catch (err) {
+      if (failover.isLimitError(err) && !run.abortReason && !ctl.stop) return waitForLimit(run, task, err.message);
       task.status = 'failed';
       task.result = '⚠️ ' + err.message;
       return finish(run, 'failed', `${task.title}: ${err.message}`);
@@ -320,6 +394,7 @@ async function loop(run) {
       return finish(run, 'stopped', reason);
     }
     task.result = String(r.entry?.content || '').slice(0, 1500);
+    if (!r.ok && failover.isLimitError(task.result)) return waitForLimit(run, task, task.result);
     if (!r.ok) {
       task.status = 'failed';
       return finish(run, 'failed', `${task.title}: 직원이 작업을 끝내지 못했어요`);
@@ -384,7 +459,7 @@ function report(run) {
   const done = run.tasks.filter((t) => t.status === 'done').length;
   const mins = Math.round((run.elapsedBefore || 0) / 60000);
   const lines = [
-    `${run.status === 'done' ? '🏁 완료' : run.status === 'paused' ? '⏸ 일시정지' : '⏹ 멈춤'} · 작업 ${done}/${run.tasks.length}개 · ${mins}분 · 예상 비용 $${(run.spentBefore || 0).toFixed(2)}`,
+    `${run.status === 'done' ? '🏁 완료' : run.status === 'paused' ? '⏸ 일시정지' : run.status === 'waiting' ? '⏳ 한도 대기' : '⏹ 멈춤'} · 작업 ${done}/${run.tasks.length}개 · ${mins}분 · 예상 비용 $${(run.spentBefore || 0).toFixed(2)}`,
     run.stopReason ? `이유: ${run.stopReason}` : null,
     run.prId ? `🔀 PR #${run.prN}: ${run.merged ? '✅ 본 프로젝트에 합침' : '합치기 전 (🔀 PR 탭에서 확인)'} · 🧪 ${run.checks || '-'} · 🔁 ${run.review || '-'}` : null,
     '',
@@ -421,8 +496,11 @@ async function stop(id) {
     log(run, '⏹ 멈추는 중 (지금 작업 중단)');
     const t = run.tasks.find((x) => x.status === 'doing');
     if (t) try { deps.company.stop(t.assigneeId, run.project); } catch {}
-  } else if (['planned', 'paused'].includes(run.status)) {
+  } else if (['planned', 'paused', 'waiting'].includes(run.status)) {
+    const wasWaiting = run.status === 'waiting';
+    run.waitUntil = null;
     finish(run, 'stopped', 'CEO가 멈췄어요');
+    if (wasWaiting) deps.bus?.emit('autopilot-power', { on: false });
   }
   return run;
 }
@@ -434,4 +512,4 @@ function remove(id) {
   return true;
 }
 
-module.exports = { init, list, get: (id) => ({ ...get(id), spentUsd: liveSpent(get(id)) }), plan, editPlan, setLimits, start, pause, stop, remove, isSafeCommand, active: () => active() };
+module.exports = { init, list, get: (id) => ({ ...get(id), spentUsd: liveSpent(get(id)) }), plan, editPlan, setLimits, start, pause, stop, remove, tryNow, isSafeCommand, active: () => active(), _parseResetAt: parseResetAt, _checkWaiting: checkWaiting, WAIT };

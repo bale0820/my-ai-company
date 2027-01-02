@@ -689,6 +689,7 @@ handle('ap:start', ({ id }) => autopilot.start(id));
 handle('ap:pause', ({ id }) => autopilot.pause(id));
 handle('ap:stop', ({ id }) => autopilot.stop(id));
 handle('ap:remove', ({ id }) => autopilot.remove(id));
+handle('ap:tryNow', ({ id }) => autopilot.tryNow(id));
 
 // 🔀 작업 브랜치 + PR
 const prs = require('./pr');
