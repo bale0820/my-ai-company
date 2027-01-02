@@ -64,12 +64,17 @@ jobs:
           & runtimes/python/python.exe --version
 
       # 버전 태그(v0.47.0 등)를 먼저 만든다 — GitHub는 게시 릴리스에 실제 태그가 있어야 한다
-      - name: Create version tag
+      - name: Create version tag and release
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $v = node -p "require('./package.json').version"
           git fetch --tags --quiet
           if (-not (git tag -l "v$v")) { git tag "v$v"; git push origin "v$v" }
+          # 릴리스도 미리 하나 만든다 — 없으면 electron-builder가 파일마다 동시에 만들다 릴리스가 둘로 갈라짐
+          gh release view "v$v" 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create "v$v" --title "$v" --notes "My AI Company v$v" }
           echo "::notice title=tag::v$v"
 
       # 빌드 + GitHub 릴리스로 게시 (설치된 프로그램이 여기서 새 버전을 확인한다)
@@ -81,6 +86,19 @@ jobs:
           git log -1 --pretty=%B | Out-File -Encoding utf8 release-notes.md
           npm run build:ui
           npx electron-builder --win --publish always "-c.releaseInfo.releaseNotesFile=release-notes.md"
+
+      # 릴리스에 업데이트용 파일 3개(latest.yml · exe · blockmap)가 한 릴리스에 다 있는지 확인
+      - name: Verify release assets
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $v = node -p "require('./package.json').version"
+          $names = (gh release view "v$v" --json assets | ConvertFrom-Json).assets.name
+          foreach ($n in @('latest.yml', "MyAICompany-Setup-$v.exe", "MyAICompany-Setup-$v.exe.blockmap")) {
+            if ($names -notcontains $n) { echo "::error title=release::$n 가 v$v 릴리스에 없어요"; exit 1 }
+          }
+          echo "::notice title=release::v$v 파일 3개 확인"
 
       # 설치 파일에 Claude 실행 파일이 제대로 들어갔는지 확인 (없으면 빌드 실패)
       - name: Verify bundled Claude binary
